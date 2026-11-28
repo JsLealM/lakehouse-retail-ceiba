@@ -1,0 +1,7 @@
+{
+  "version": "2.0",
+  "rawPath": "/kpis/resumen",
+  "rawQueryString": "desde=2026-07-01&hasta=2026-07-31",
+  "queryStringParameters": {"desde": "2026-07-01", "hasta": "2026-07-31"},
+  "requestContext": {"http": {"method": "GET", "path": "/kpis/resumen"}}
+}

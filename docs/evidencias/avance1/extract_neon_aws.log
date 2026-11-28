@@ -1,0 +1,37 @@
+﻿2026-11-28T22:48:31.748000+00:00 jr_27894d1b36948a8f3968535cd0c8f8ed56dadc1f19d05a5cba1a87bfde320a28 [extract_neon] tienda: 150 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_tienda/fecha_ingesta=2026-11-28/
+[extract_neon] RESUMEN
+  tienda                   150  (1 part.)
+[extract_neon] 1 tablas escritas
+2026-11-28T22:52:05.424000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] caja: 1309 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_caja/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:07.111000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] canal_venta: 4 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_canal_venta/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:08.704000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] categoria: 58 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_categoria/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:13.937000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] cliente: 120011 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_cliente/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:26.182000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] detalle_factura: filas por partici¾n (un archivo Parquet por partici¾n)
+2026-11-28T22:52:28.246000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] detalle_factura: 2360406 filas, 8 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_detalle_factura/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:34.500000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] factura: filas por partici¾n (un archivo Parquet por partici¾n)
+2026-11-28T22:52:35.082000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] factura: 648246 filas, 8 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_factura/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:36.222000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] horario_tienda: 1246 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_horario_tienda/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:37.346000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] marca: 400 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_marca/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:38.390000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] medio_pago: 7 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_medio_pago/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:42.114000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] pago_factura: filas por partici¾n (un archivo Parquet por partici¾n)
+2026-11-28T22:52:42.657000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] pago_factura: 673044 filas, 8 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_pago_factura/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:43.860000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] precio_producto: 64008 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_precio_producto/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:45.014000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] producto: 3465 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_producto/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:46.274000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] tienda: 150 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_tienda/fecha_ingesta=2026-11-28/
+2026-11-28T22:52:47.289000+00:00 jr_5ff6a21cae4387b90e6e7dde24f455f3fa2ed89aa2f85c49beef65b3a5dc739c [extract_neon] zona_comercial: 8 filas, 1 particiones -> s3://ceiba-lakehouse-771574032966/landing/fuente=neon_zona_comercial/fecha_ingesta=2026-11-28/
+[extract_neon] RESUMEN
+  caja                    1309  (1 part.)
+  canal_venta                4  (1 part.)
+  categoria                 58  (1 part.)
+  cliente               120011  (1 part.)
+  detalle_factura      2360406  (8 part.)
+  factura               648246  (8 part.)
+  horario_tienda          1246  (1 part.)
+  marca                    400  (1 part.)
+  medio_pago                 7  (1 part.)
+  pago_factura          673044  (8 part.)
+  precio_producto        64008  (1 part.)
+  producto                3465  (1 part.)
+  tienda                   150  (1 part.)
+  zona_comercial             8  (1 part.)
+[extract_neon] 14 tablas escritas

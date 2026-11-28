@@ -83,6 +83,8 @@ Región: `us-east-2` (Ohio). Sin VPC.
 7. Git: una rama por tarea (`infra/...`, `etl/...`, `api/...`, `front/...`) y PR a `main` con
    `closes #N` por cada issue.
 8. Si algo implica gastar dinero, borrar recursos o cambiar la arquitectura, pregunta antes.
+9. Jobs de Glue: terminar con `main()`, nunca `sys.exit(main())` ni `sys.exit(0)`. Glue toma cualquier
+   `SystemExit` como fallo aunque los datos se hayan escrito (pasó en la #8). `sys.exit(1)` solo ante un error real.
 
 ## Datos (problemas conocidos)
 

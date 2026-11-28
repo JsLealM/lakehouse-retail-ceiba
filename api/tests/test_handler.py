@@ -38,6 +38,26 @@ class ConexionFalsa:
     def cursor(self):
         return self.cursor_falso
 
+    def close(self):
+        self.closed = True
+
+
+class ConexionCaida(ConexionFalsa):
+    """Simula la conexión en caché que Neon cortó al suspender la base:
+    dice estar abierta (closed = False), pero falla al usarla."""
+
+    def __init__(self):
+        super().__init__(None)
+
+    def cursor(self):
+        raise handler.psycopg.OperationalError("server closed the connection unexpectedly")
+
+
+SECRETO_FALSO = {
+    "host": "h", "port": 5432, "dbname": "neondb", "username": "neondb_owner",
+    "password": "dueno", "username_lectura": "api_lectura", "password_lectura": "lectura",
+}
+
 
 def evento(ruta="/kpis/resumen", metodo="GET", params=None):
     return {
@@ -114,16 +134,45 @@ def test_metodo_distinto_de_get_405(conexion):
     assert handler.handler(evento(metodo="POST"), None)["statusCode"] == 405
 
 
-def test_error_de_base_responde_500_sin_detalles(monkeypatch):
-    class ConexionQueFalla(ConexionFalsa):
-        def cursor(self):
-            raise handler.psycopg.OperationalError("password=secreta host=x")
+def test_reconecta_si_neon_corto_la_conexion(monkeypatch):
+    """Neon suspendió la base: la conexión en caché falla una vez, se reconecta y responde 200."""
+    caida = ConexionCaida()
+    nueva = ConexionFalsa((Decimal("12500000.00"), 250, Decimal("1310.000")))
+    conexiones_abiertas = []
 
-    monkeypatch.setattr(handler, "_conexion", ConexionQueFalla(None))
+    def conectar_falso(**kwargs):
+        conexiones_abiertas.append(kwargs)
+        return nueva
+
+    monkeypatch.setattr(handler, "_conexion", caida)
+    monkeypatch.setattr(handler, "_secreto", SECRETO_FALSO)
+    monkeypatch.setattr(handler.psycopg, "connect", conectar_falso)
+
+    r = handler.handler(evento(), None)
+    assert r["statusCode"] == 200
+    assert cuerpo(r)["facturas"] == 250
+    assert caida.closed  # la conexión vieja se cerró
+    assert len(conexiones_abiertas) == 1  # se reconectó una sola vez
+    assert handler._conexion is nueva  # la nueva queda en caché
+
+
+def test_si_falla_dos_veces_responde_500_sin_detalles(monkeypatch):
+    """Si tras reconectar sigue fallando, no se reintenta más: 500 sin detalles."""
+    intentos = []
+
+    def conectar_falso(**kwargs):
+        intentos.append(1)
+        return ConexionCaida()
+
+    monkeypatch.setattr(handler, "_conexion", ConexionCaida())
+    monkeypatch.setattr(handler, "_secreto", SECRETO_FALSO)
+    monkeypatch.setattr(handler.psycopg, "connect", conectar_falso)
+
     r = handler.handler(evento(), None)
     assert r["statusCode"] == 500
-    assert "secreta" not in r["body"]
-    assert handler._conexion is None  # se descarta para reconectar
+    assert "server closed" not in r["body"]
+    assert len(intentos) == 1  # un solo reintento, no un ciclo infinito
+    assert handler._conexion is None  # la próxima petición vuelve a conectar
 
 
 def test_conecta_con_usuario_de_lectura(monkeypatch):
@@ -134,12 +183,7 @@ def test_conecta_con_usuario_de_lectura(monkeypatch):
         return ConexionFalsa((Decimal("0"), 0, Decimal("0")))
 
     monkeypatch.setattr(handler, "_conexion", None)
-    monkeypatch.setattr(
-        handler,
-        "_secreto",
-        {"host": "h", "port": 5432, "dbname": "neondb", "username": "neondb_owner",
-         "password": "dueno", "username_lectura": "api_lectura", "password_lectura": "lectura"},
-    )
+    monkeypatch.setattr(handler, "_secreto", SECRETO_FALSO)
     monkeypatch.setattr(handler.psycopg, "connect", conectar_falso)
     handler.handler(evento(), None)
     assert usados["user"] == "api_lectura"

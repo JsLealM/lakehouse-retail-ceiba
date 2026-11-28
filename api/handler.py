@@ -66,10 +66,43 @@ def obtener_conexion():
             user=s["username_lectura"],  # nunca s["username"]: ese es el dueño
             password=s["password_lectura"],
             sslmode="require",
-            connect_timeout=5,
+            connect_timeout=10,  # Neon puede tardar unos segundos en despertar
             autocommit=True,
         )
     return _conexion
+
+
+def cerrar_conexion():
+    """Descarta la conexión en caché para que la próxima consulta abra una nueva."""
+    global _conexion
+    if _conexion is not None:
+        try:
+            _conexion.close()
+        except Exception:
+            pass
+    _conexion = None
+
+
+def consultar(sql, params):
+    """Ejecuta una consulta y devuelve la primera fila.
+
+    Neon gratis apaga la base tras 5 minutos sin uso y corta las conexiones
+    abiertas, pero la conexión en caché sigue marcada como abierta
+    (closed = False) hasta que se usa. Por eso, si la consulta falla por un
+    problema de conexión, se reconecta y se intenta UNA vez más. Si vuelve a
+    fallar, el error sube y la API responde 500. Solo se reintentan lecturas,
+    así que repetirlas no tiene efectos.
+    """
+    for intento in (1, 2):
+        try:
+            with obtener_conexion().cursor() as cur:
+                cur.execute(sql, params)
+                return cur.fetchone()
+        except (psycopg.OperationalError, psycopg.InterfaceError) as e:
+            cerrar_conexion()
+            if intento == 2:
+                raise
+            log.warning("Conexión con Neon caída (%s); se reconecta y se reintenta", type(e).__name__)
 
 
 def respuesta(codigo, cuerpo):
@@ -158,9 +191,7 @@ SQL_RESUMEN = """
 
 def kpis_resumen(filtros):
     where, params = condiciones_sql(filtros)
-    with obtener_conexion().cursor() as cur:
-        cur.execute(SQL_RESUMEN.format(where=where), params)
-        venta_neta, facturas, unidades = cur.fetchone()
+    venta_neta, facturas, unidades = consultar(SQL_RESUMEN.format(where=where), params)
 
     return {
         "filtros": filtros,
@@ -178,7 +209,6 @@ RUTAS = {
 
 
 def handler(event, context):
-    global _conexion
     ruta = event.get("rawPath", "")
     metodo = event.get("requestContext", {}).get("http", {}).get("method", "GET")
 
@@ -196,7 +226,7 @@ def handler(event, context):
     except psycopg.Error as e:
         # Se registra solo el tipo de error, sin el texto: puede traer parámetros.
         log.error("Error de base de datos en %s: %s", ruta, type(e).__name__)
-        _conexion = None  # la próxima petición abre una conexión nueva
+        cerrar_conexion()  # la próxima petición abre una conexión nueva
         return respuesta(500, {"error": "No se pudo consultar la base de datos"})
     except Exception as e:
         log.error("Error inesperado en %s: %s", ruta, type(e).__name__)

@@ -23,11 +23,11 @@ Tarea #20. API Gateway (HTTP API) llama a `handler.handler()`. La Lambda lee el 
 | 200 | Consulta correcta |
 | 400 | Parámetro inválido: fecha mal escrita, `desde` > `hasta`, parámetro desconocido o caracteres no permitidos |
 | 404 / 405 | Ruta desconocida / método distinto de GET |
-| 500 | Error de base de datos o interno; el mensaje no trae detalles y el log solo guarda el tipo de error |
+| 500 | Error de base de datos o interno; el mensaje no trae detalles y el log solo guarda el tipo de error. Si Neon cortó la conexión (la base se suspende tras 5 min sin uso), la Lambda reconecta y reintenta una vez antes de responder 500 |
 
 ## Configuración de la Lambda (para el módulo `api` de Terraform, #41)
 
-- Runtime `python3.12`, handler `handler.handler`, región `us-east-2`.
+- Runtime `python3.12`, handler `handler.handler`, región `us-east-2`, timeout de 15 s (Neon puede tardar unos segundos en despertar).
 - Variable de entorno `SECRET_DW = ceiba/neon-dw`.
 - El rol necesita `secretsmanager:GetSecretValue` sobre ese secreto.
 - Layer con `psycopg[binary]` compilado para Linux x86_64:

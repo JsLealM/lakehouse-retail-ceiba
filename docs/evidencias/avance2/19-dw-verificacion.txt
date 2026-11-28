@@ -1,0 +1,33 @@
+Pager usage is off.
+1. Usuario actual y modo de solo lectura
+   usuario   | solo_lectura 
+-------------+--------------
+ api_lectura | on
+(1 row)
+
+2. Tablas del esquema dw y permiso de lectura
+       tabla        | puede_leer | puede_insertar 
+--------------------+------------+----------------
+ agg_pagos_dia      | t          | f
+ agg_ventas_dia     | t          | f
+ agg_ventas_hora    | t          | f
+ dim_canal          | t          | f
+ dim_fecha          | t          | f
+ dim_hora           | t          | f
+ dim_medio_pago     | t          | f
+ dim_producto       | t          | f
+ dim_tienda         | t          | f
+ dim_tienda_horario | t          | f
+ fact_metas         | t          | f
+(11 rows)
+
+3. Lectura de prueba (0 filas hasta que corra load_serving)
+ filas_dim_tienda 
+------------------
+                0
+(1 row)
+
+4. Intento de escritura: DEBE fallar
+psql:sql/dw/03_verificar.sql:25: ERROR:  cannot execute INSERT in a read-only transaction
+psql:sql/dw/03_verificar.sql:26: ERROR:  cannot execute CREATE TABLE in a read-only transaction
+Si arriba salieron dos ERROR, el usuario es de solo lectura.

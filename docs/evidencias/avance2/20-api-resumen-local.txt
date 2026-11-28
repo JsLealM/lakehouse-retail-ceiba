@@ -1,0 +1,37 @@
+### api/eventos/resumen.json
+statusCode: 200
+{
+  "filtros": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31"
+  },
+  "ventaNeta": 12500000.0,
+  "facturas": 250,
+  "ticketPromedio": 50000.0,
+  "unidadesPorTicket": 5.24
+}
+
+### api/eventos/resumen_zona_andina.json
+statusCode: 200
+{
+  "filtros": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31",
+    "zona": "Andina",
+    "canal": "TIENDA"
+  },
+  "ventaNeta": 8800000.0,
+  "facturas": 180,
+  "ticketPromedio": 48888.89,
+  "unidadesPorTicket": 5.39
+}
+
+### api/eventos/fecha_invalida.json
+statusCode: 400
+{
+  "error": "'desde' debe ser una fecha AAAA-MM-DD"
+}
+
+### pytest
+...........                                                              [100%]
+11 passed in 0.06s

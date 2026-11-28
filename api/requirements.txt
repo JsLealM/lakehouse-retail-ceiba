@@ -1,0 +1,2 @@
+# Dependencias de la Lambda ceiba-api-kpis (boto3 ya viene en el runtime de Lambda).
+psycopg[binary]==3.3.9

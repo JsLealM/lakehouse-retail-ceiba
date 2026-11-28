@@ -1,0 +1,7 @@
+{
+  "version": "2.0",
+  "rawPath": "/kpis/resumen",
+  "rawQueryString": "desde=julio",
+  "queryStringParameters": {"desde": "julio"},
+  "requestContext": {"http": {"method": "GET", "path": "/kpis/resumen"}}
+}

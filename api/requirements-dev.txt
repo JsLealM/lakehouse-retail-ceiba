@@ -1,0 +1,4 @@
+# Solo para desarrollo y pruebas en local.
+-r requirements.txt
+boto3
+pytest

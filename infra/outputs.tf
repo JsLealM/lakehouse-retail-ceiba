@@ -52,3 +52,8 @@ output "lambdas_ingesta" {
   description = "Lambdas de ingesta (se prueban con {\"lote\": \"lote_01\"} y {})"
   value       = module.ingestion.lambdas
 }
+
+output "api_url" {
+  description = "URL pública de la API del tablero (p. ej. <url>/kpis/resumen)"
+  value       = module.api.url
+}

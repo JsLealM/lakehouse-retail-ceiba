@@ -76,6 +76,19 @@ aws glue start-crawler --name ceiba-crawler-landing    # también ceiba-crawler-
 - **Festivos:** todas sus columnas son texto y el crawler no detecta el encabezado (columnas `col0`, `col1`, `col2`); el encabezado se descarta en el conteo. Silver lee el CSV directo de S3 y no le afecta.
 - **Clientes en bronze:** los de `lote_01` (snake_case) y `lote_02` (camelCase) comparten carpeta con columnas distintas, y el crawler los separa en `lote_lote_01` y `lote_lote_02` (ver nota en la #9).
 
+## API del tablero
+
+`GET <api_url>/kpis/<ruta>`: API Gateway (HTTP API `ceiba-api`) llama a la Lambda `ceiba-api-kpis`, que consulta Neon dw con el usuario de solo lectura. La URL sale con `terraform output api_url`.
+
+```bash
+infra/modules/api/construir_capa.sh      # antes del primer plan y si cambia api/requirements.txt
+curl "$(terraform -chdir=infra output -raw api_url)/kpis/resumen?desde=2025-01-01"
+```
+
+- **CORS:** solo el tablero en Vercel (`origenes_cors` en `infra/variables.tf`) puede leer las respuestas desde el navegador; otra página recibe la respuesta sin `Access-Control-Allow-Origin` y el navegador la bloquea. `curl` no aplica CORS.
+- **Throttling:** 20 peticiones por segundo (ráfagas de 40); el resto recibe `429` sin llegar a la Lambda.
+- **Rutas:** las 8 de `docs/diseno/preguntas_negocio.md` ya existen en API Gateway; las que el handler todavía no implementa responden `404`. Una ruta nueva solo necesita código en `api/handler.py` y un apply.
+
 ## Cómo trabajar
 
 Tareas: [tablero del proyecto](https://github.com/users/JsLealM/projects/1). Al empezar una tarea, moverla a *In Progress*.

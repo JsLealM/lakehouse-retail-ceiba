@@ -61,3 +61,13 @@ module "etl" {
   neon_oltp_host   = var.neon_oltp_host
   neon_oltp_db     = var.neon_oltp_db
 }
+
+# #41: HTTP API pública (CORS solo para el tablero, throttling) y Lambda ceiba-api-kpis con su capa de psycopg.
+module "api" {
+  source = "./modules/api"
+
+  proyecto      = var.proyecto
+  role_arn      = module.security.lambda_api_role_arn
+  secret_dw     = "${var.proyecto}/neon-dw"
+  origenes_cors = var.origenes_cors
+}

@@ -14,3 +14,13 @@ variable "correos_alertas" {
   description = "Correos de los integrantes para las alertas. Se escriben en terraform.tfvars (ignorado por Git)"
   type        = list(string)
 }
+
+variable "neon_oltp_host" {
+  description = "Host de Neon OLTP (el mismo del secreto ceiba/neon-oltp). Se escribe en terraform.tfvars"
+  type        = string
+}
+
+variable "neon_oltp_db" {
+  description = "Base de Neon OLTP (el mismo dbname del secreto ceiba/neon-oltp). Se escribe en terraform.tfvars"
+  type        = string
+}

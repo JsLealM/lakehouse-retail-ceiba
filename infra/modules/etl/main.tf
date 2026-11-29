@@ -1,8 +1,7 @@
 # Jobs de Glue (PySpark). Por cada script de etl/jobs/<job>.py:
 #   1. se sube a s3://<artifacts>/scripts/jobs/<job>.py (Glue ejecuta el script desde S3, no desde GitHub)
 #   2. se crea el job <job> que lo ejecuta
-# #40 parcial (28-nov): extract_neon y to_bronze, para la #8. Faltan to_silver, to_gold, load_serving y la
-# conexión JDBC ceiba-neon-oltp (30-nov). Para agregar un job: una línea en local.jobs.
+# Para agregar un job: una línea en local.jobs.
 
 locals {
   # Argumentos propios de cada job (se suman a los comunes de abajo). Al lanzar el job se pueden cambiar,
@@ -10,11 +9,18 @@ locals {
   jobs = {
     extract_neon = { "--secret_oltp" = "${var.proyecto}/neon-oltp" }
     to_bronze    = { "--lote" = "full" }
+    to_silver    = { "--lote" = "full" }
+    to_gold      = { "--lote" = "full" }
+    load_serving = { "--secret_dw" = "${var.proyecto}/neon-dw" }
   }
+
+  # Solo se crean los jobs cuyo script ya está en etl/jobs/. Así el apply no falla mientras un script
+  # sigue en su rama: cuando su PR entra a main, el siguiente apply sube el .py y crea el job.
+  jobs_listos = { for job, args in local.jobs : job => args if fileexists("${path.root}/../etl/jobs/${job}.py") }
 }
 
 resource "aws_s3_object" "script" {
-  for_each = local.jobs
+  for_each = local.jobs_listos
 
   bucket = var.artifacts_bucket
   key    = "scripts/jobs/${each.key}.py"
@@ -24,7 +30,7 @@ resource "aws_s3_object" "script" {
 }
 
 resource "aws_glue_job" "this" {
-  for_each = local.jobs
+  for_each = local.jobs_listos
 
   name         = each.key
   role_arn     = var.glue_role_arn
@@ -52,4 +58,20 @@ resource "aws_glue_job" "this" {
     "--enable-glue-datacatalog" = "true" # Spark puede leer las tablas del Glue Data Catalog
     "--job-language"            = "python"
   }, each.value)
+}
+
+# Conexión JDBC a Neon OLTP, como en el diagrama de Terraform del profesor (module.etl). Queda registrada en
+# el catálogo para documentar el origen, pero los jobs NO la adjuntan (no va en "connections" del job):
+# un job con conexión JDBC corre dentro de una VPC y para llegar a Neon necesitaría NAT (~32 USD/mes).
+# Los jobs leen el secreto con boto3 y llegan a Neon por internet con TLS. Crearla no cuesta nada.
+resource "aws_glue_connection" "neon_oltp" {
+  name            = "${var.proyecto}-neon-oltp"
+  connection_type = "JDBC"
+  description     = "Neon OLTP (esquema retail). Solo documenta el origen: los jobs no la adjuntan"
+
+  connection_properties = {
+    JDBC_CONNECTION_URL = "jdbc:postgresql://${var.neon_oltp_host}:5432/${var.neon_oltp_db}?sslmode=require"
+    SECRET_ID           = "${var.proyecto}/neon-oltp" # usuario y contraseña salen del secreto, no de aquí
+  }
+  # Sin physical_connection_requirements = sin VPC.
 }

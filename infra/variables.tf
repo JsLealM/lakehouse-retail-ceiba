@@ -24,3 +24,9 @@ variable "neon_oltp_db" {
   description = "Base de Neon OLTP (el mismo dbname del secreto ceiba/neon-oltp). Se escribe en terraform.tfvars"
   type        = string
 }
+
+variable "origenes_cors" {
+  description = "Dominios que pueden llamar la API desde el navegador: el tablero en Vercel"
+  type        = list(string)
+  default     = ["https://frontend-gold-iota-64.vercel.app"]
+}

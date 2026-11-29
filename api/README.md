@@ -27,10 +27,10 @@ Tarea #20. API Gateway (HTTP API) llama a `handler.handler()`. La Lambda lee el 
 
 ## Configuración de la Lambda (para el módulo `api` de Terraform, #41)
 
-- Runtime `python3.12`, handler `handler.handler`, región `us-east-2`, timeout de 15 s (Neon puede tardar unos segundos en despertar).
+- Runtime `python3.12`, handler `handler.handler`, región `us-east-2`, timeout de 25 s: Neon puede tardar unos segundos en despertar y el handler espera hasta 10 s por conexión con un reintento (2 × 10 s + la consulta). API Gateway corta a los 30 s.
 - Variable de entorno `SECRET_DW = ceiba/neon-dw`.
 - El rol necesita `secretsmanager:GetSecretValue` sobre ese secreto.
-- Layer con `psycopg[binary]` compilado para Linux x86_64:
+- Layer `ceiba-psycopg` con `psycopg[binary]` compilado para Linux x86_64. La construye `infra/modules/api/construir_capa.sh` (agrega `typing_extensions`, que pip omite si tu Python es 3.13 o más nuevo); a mano sería:
 
   ```bash
   pip install --platform manylinux2014_x86_64 --only-binary=:all: --python-version 3.12 \

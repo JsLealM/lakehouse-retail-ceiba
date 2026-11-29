@@ -63,6 +63,7 @@ Región: `us-east-2` (Ohio). Sin VPC.
 | Jobs de Glue (nombre en AWS) | `extract_neon`, `to_bronze`, `to_silver`, `to_gold`, `load_serving`; scripts en `s3://ceiba-artifacts-<id>/scripts/jobs/` |
 | Tabla de control | DynamoDB `ceiba-etl-control`, llave `lote` (texto) |
 | Lambdas (nombre en AWS) | `ceiba-ingest-drive`, `ceiba-xlsx-to-csv`, `ceiba-api-kpis` (el rol de Step Functions solo invoca `ceiba-*`) |
+| API (HTTP API) | `ceiba-api`, stage `$default`, una ruta `GET /kpis/<ruta>` por endpoint; CORS solo para el dominio de Vercel (`origenes_cors`). Capa de la Lambda: `ceiba-psycopg` (se construye con `infra/modules/api/construir_capa.sh`) |
 | Crawlers | `ceiba-crawler-landing`, `ceiba-crawler-bronze`, `ceiba-crawler-silver`, `ceiba-crawler-gold` |
 | Conexión JDBC de Glue | `ceiba-neon-oltp` (tipo JDBC, sin VPC, `SECRET_ID = ceiba/neon-oltp`; módulo etl, como en el diagrama del profesor). Los jobs NO la adjuntan: con ella Glue correría en una VPC y necesitaría NAT (~32 USD/mes) |
 | Endpoints de la API | `GET /kpis/resumen`, `/kpis/ranking`, `/kpis/mapa`, `/kpis/tiendas-abiertas`, `/kpis/canales-pagos`, `/kpis/dia-hora`, `/kpis/metas`, `/kpis/productos` (ver `docs/diseno/preguntas_negocio.md`) |

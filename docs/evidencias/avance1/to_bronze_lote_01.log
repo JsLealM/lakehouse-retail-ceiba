@@ -1,0 +1,18 @@
+﻿[to_bronze] facturas: landing=40419 bronze=40419 -> s3://ceiba-lakehouse-771574032966/bronze/factura/fuente=facturas/lote=lote_01/
+
+[to_bronze] detalle_factura: landing=151280 bronze=151280 -> s3://ceiba-lakehouse-771574032966/bronze/detalle_factura/fuente=detalle_factura/lote=lote_01/
+
+[to_bronze] pagos_factura: landing=41952 bronze=41952 -> s3://ceiba-lakehouse-771574032966/bronze/pago_factura/fuente=pagos_factura/lote=lote_01/
+
+[to_bronze] clientes: landing=2628 bronze=2628 -> s3://ceiba-lakehouse-771574032966/bronze/cliente/fuente=clientes/lote=lote_01/
+[to_bronze] RESUMEN (lote=lote_01)
+  fuente                             landing    bronze  estado
+
+  facturas                             40419     40419  OK
+  detalle_factura                     151280    151280  OK
+  pagos_factura                        41952     41952  OK
+  clientes                              2628      2628  OK
+[to_bronze] 4 fuentes escritas
+
+Running autoDebugger shutdown hook.
+

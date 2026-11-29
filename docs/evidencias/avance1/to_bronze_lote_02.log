@@ -1,0 +1,11 @@
+﻿[to_bronze] ventas: landing=40210 bronze=40210 -> s3://ceiba-lakehouse-771574032966/bronze/factura/fuente=ventas/lote=lote_02/
+
+[to_bronze] clientes: landing=2622 bronze=2622 -> s3://ceiba-lakehouse-771574032966/bronze/cliente/fuente=clientes/lote=lote_02/
+[to_bronze] RESUMEN (lote=lote_02)
+  fuente                             landing    bronze  estado
+  ventas                               40210     40210  OK
+  clientes                              2622      2622  OK
+[to_bronze] 2 fuentes escritas
+
+Running autoDebugger shutdown hook.
+

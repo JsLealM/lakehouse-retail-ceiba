@@ -1,19 +1,11 @@
-﻿2026-11-28T23:02:28.758000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_caja: landing=1309 bronze=1309 -> s3://ceiba-lakehouse-771574032966/bronze/caja/fuente=neon_caja/lote=full/
-2026-11-28T23:02:30.795000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_canal_venta: landing=4 bronze=4 -> s3://ceiba-lakehouse-771574032966/bronze/canal_venta/fuente=neon_canal_venta/lote=full/
-2026-11-28T23:02:32.755000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_categoria: landing=58 bronze=58 -> s3://ceiba-lakehouse-771574032966/bronze/categoria/fuente=neon_categoria/lote=full/
-2026-11-28T23:02:37.251000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_cliente: landing=120011 bronze=120011 -> s3://ceiba-lakehouse-771574032966/bronze/cliente/fuente=neon_cliente/lote=full/
-2026-11-28T23:02:47.982000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_detalle_factura: landing=2360406 bronze=2360406 -> s3://ceiba-lakehouse-771574032966/bronze/detalle_factura/fuente=neon_detalle_factura/lote=full/
-2026-11-28T23:02:56.033000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_factura: landing=648246 bronze=648246 -> s3://ceiba-lakehouse-771574032966/bronze/factura/fuente=neon_factura/lote=full/
-2026-11-28T23:02:57.719000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_horario_tienda: landing=1246 bronze=1246 -> s3://ceiba-lakehouse-771574032966/bronze/horario_tienda/fuente=neon_horario_tienda/lote=full/
-2026-11-28T23:02:59.235000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_marca: landing=400 bronze=400 -> s3://ceiba-lakehouse-771574032966/bronze/marca/fuente=neon_marca/lote=full/
-2026-11-28T23:03:00.699000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_medio_pago: landing=7 bronze=7 -> s3://ceiba-lakehouse-771574032966/bronze/medio_pago/fuente=neon_medio_pago/lote=full/
-2026-11-28T23:03:04.547000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_pago_factura: landing=673044 bronze=673044 -> s3://ceiba-lakehouse-771574032966/bronze/pago_factura/fuente=neon_pago_factura/lote=full/
-2026-11-28T23:03:06.445000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_precio_producto: landing=64008 bronze=64008 -> s3://ceiba-lakehouse-771574032966/bronze/precio_producto/fuente=neon_precio_producto/lote=full/
-2026-11-28T23:03:08.026000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_producto: landing=3465 bronze=3465 -> s3://ceiba-lakehouse-771574032966/bronze/producto/fuente=neon_producto/lote=full/
-2026-11-28T23:03:09.643000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_tienda: landing=150 bronze=150 -> s3://ceiba-lakehouse-771574032966/bronze/tienda/fuente=neon_tienda/lote=full/
-2026-11-28T23:03:11.042000+00:00 jr_ffeff1a35cd5c4909a3e7ec1242a6a11da4a8f456494d49bb5facacc66a7af27 [to_bronze] neon_zona_comercial: landing=8 bronze=8 -> s3://ceiba-lakehouse-771574032966/bronze/zona_comercial/fuente=neon_zona_comercial/lote=full/
+﻿[to_bronze] ventas: landing=40210 bronze=40210 -> s3://ceiba-lakehouse-771574032966/bronze/factura/fuente=ventas/lote=lote_02/
+
+[to_bronze] clientes: landing=2622 bronze=2622 -> s3://ceiba-lakehouse-771574032966/bronze/cliente/fuente=clientes/lote=lote_02/
 [to_bronze] RESUMEN (lote=lote_02)
   fuente                             landing    bronze  estado
   ventas                               40210     40210  OK
   clientes                              2622      2622  OK
 [to_bronze] 2 fuentes escritas
+
+Running autoDebugger shutdown hook.
+

@@ -1,0 +1,28 @@
+# #39 · Conteos landing vs bronze en Athena (workgroup ceiba)
+# Consulta: sql/athena_conteos.sql · QueryExecutionId 95385141-a441-4818-8130-f15bbcc70b84 · 2026-11-29T05:08Z
+# 23 fuentes, 23 coinciden
+
+fuente                        lote       filas_landing  filas_bronze  coincide
+catalogos_divipola_geografia  catalogos  62             62            true
+catalogos_festivos_colombia   catalogos  72             72            true
+catalogos_metas_venta         catalogos  151            151           true
+neon_caja                     full       1309           1309          true
+neon_canal_venta              full       4              4             true
+neon_categoria                full       58             58            true
+neon_cliente                  full       120011         120011        true
+neon_detalle_factura          full       2360406        2360406       true
+neon_factura                  full       648246         648246        true
+neon_horario_tienda           full       1246           1246          true
+neon_marca                    full       400            400           true
+neon_medio_pago               full       7              7             true
+neon_pago_factura             full       673044         673044        true
+neon_precio_producto          full       64008          64008         true
+neon_producto                 full       3465           3465          true
+neon_tienda                   full       150            150           true
+neon_zona_comercial           full       8              8             true
+lote_01_clientes              lote_01    2628           2628          true
+lote_01_detalle_factura       lote_01    151280         151280        true
+lote_01_facturas              lote_01    40419          40419         true
+lote_01_pagos_factura         lote_01    41952          41952         true
+lote_02_clientes              lote_02    2622           2622          true
+lote_02_ventas                lote_02    40210          40210         true

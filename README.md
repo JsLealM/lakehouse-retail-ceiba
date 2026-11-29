@@ -62,6 +62,20 @@ aws s3 cp lotes/lote_01/facturas.csv \
   s3://ceiba-lakehouse-<id_cuenta>/landing/fuente=lote_01_facturas/fecha_ingesta=AAAA-MM-DD/facturas.csv
 ```
 
+## Crawlers y conteos en Athena
+
+Los crawlers no tienen horario: se lanzan a demanda (cada corrida cobra mínimo 10 min, ≈0,07 USD) y crean una tabla por fuente en `ceiba_landing` y `ceiba_bronze`.
+
+```bash
+aws glue start-crawler --name ceiba-crawler-landing    # también ceiba-crawler-bronze
+```
+
+`sql/athena_conteos.sql` compara las filas de landing y bronze por fuente y lote (workgroup `ceiba`); las 23 fuentes deben dar `coincide = true`. Tres casos que el archivo explica:
+
+- **Catálogos:** en landing el `.xlsx` original está junto a su `.csv`. El crawler lo excluye, pero Athena lee todos los archivos de la carpeta, así que se cuenta solo el `.csv`.
+- **Festivos:** todas sus columnas son texto y el crawler no detecta el encabezado (columnas `col0`, `col1`, `col2`); el encabezado se descarta en el conteo. Silver lee el CSV directo de S3 y no le afecta.
+- **Clientes en bronze:** los de `lote_01` (snake_case) y `lote_02` (camelCase) comparten carpeta con columnas distintas, y el crawler los separa en `lote_lote_01` y `lote_lote_02` (ver nota en la #9).
+
 ## Cómo trabajar
 
 Tareas: [tablero del proyecto](https://github.com/users/JsLealM/projects/1). Al empezar una tarea, moverla a *In Progress*.

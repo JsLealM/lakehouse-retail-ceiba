@@ -32,3 +32,8 @@ output "usuario_jhayder" {
   description = "Usuario IAM de Jhayder (la access key se crea a mano, no queda en Terraform)"
   value       = aws_iam_user.jhayder.name
 }
+
+output "usuario_andres" {
+  description = "Usuario IAM de Andres (la access key se crea a mano, no queda en Terraform)"
+  value       = aws_iam_user.andres.name
+}

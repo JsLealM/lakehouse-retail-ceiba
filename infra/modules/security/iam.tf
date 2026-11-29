@@ -272,3 +272,94 @@ resource "aws_iam_user_policy" "jhayder" {
   user   = aws_iam_user.jhayder.name
   policy = data.aws_iam_policy_document.jhayder.json
 }
+
+# ===========================================================================
+# 6. Usuario de Andres (Neon dw, API y tablero): no tiene consola, trabaja con la CLI (aws configure).
+# Solo lo que piden sus issues: probar la Lambda de la API y ver sus logs (#20, #22), y correr
+# load_serving y comparar sus conteos con gold (#21: leer gold en S3 y contarlo en Athena).
+# NO puede: escribir o borrar en S3, leer secretos, cambiar la Lambda (eso entra por PR y apply),
+# correr los otros jobs, lanzar crawlers, tocar IAM ni crear recursos.
+# La access key NO va en Terraform (quedaría en el estado): Johan la crea con
+#   aws iam create-access-key --user-name ceiba-andres
+# ===========================================================================
+resource "aws_iam_user" "andres" {
+  name          = "${var.proyecto}-andres"
+  force_destroy = true
+}
+
+data "aws_iam_policy_document" "andres" {
+  # Invocar la Lambda de la API directamente (sin pasar por API Gateway) y ver su configuración.
+  statement {
+    sid       = "LambdaApi"
+    actions   = ["lambda:InvokeFunction", "lambda:GetFunction", "lambda:GetFunctionConfiguration"]
+    resources = ["arn:aws:lambda:${local.arn_region}:function:${var.proyecto}-api-kpis"]
+  }
+  # Logs de la Lambda (ver qué falló cuando la API responde 500) y de Glue (los grupos /aws-glue/jobs/*
+  # son compartidos por todos los jobs). Un solo bloque: AWS limita la política de un usuario a 2048 caracteres.
+  statement {
+    sid     = "Logs"
+    actions = ["logs:FilterLogEvents", "logs:GetLogEvents", "logs:DescribeLogStreams"]
+    resources = [
+      "arn:aws:logs:${local.arn_region}:log-group:/aws/lambda/${var.proyecto}-api-kpis*",
+      "arn:aws:logs:${local.arn_region}:log-group:/aws-glue/*",
+    ]
+  }
+  # Solo el job load_serving (#21): lanzarlo, ver duración y DPU, y detenerlo.
+  statement {
+    sid       = "JobLoadServing"
+    actions   = ["glue:StartJobRun", "glue:GetJobRun", "glue:GetJobRuns", "glue:BatchStopJobRun", "glue:GetJob"]
+    resources = ["arn:aws:glue:${local.arn_region}:job/load_serving"]
+  }
+  # Leer gold (lo que carga load_serving) para probar en local y comparar conteos.
+  statement {
+    sid       = "LeerGold"
+    actions   = ["s3:GetObject"]
+    resources = ["${var.lakehouse_bucket_arn}/gold/*"]
+  }
+  statement {
+    sid       = "ListarGold"
+    actions   = ["s3:ListBucket"]
+    resources = [var.lakehouse_bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["gold/*"]
+    }
+  }
+  # Catálogo de gold (Athena lo necesita para saber qué columnas tiene cada tabla).
+  statement {
+    sid = "LeerCatalogoGold"
+    actions = ["glue:GetDatabase", "glue:GetDatabases", "glue:GetTable", "glue:GetTables",
+    "glue:GetPartition", "glue:GetPartitions", "glue:BatchGetPartition"]
+    resources = [
+      "arn:aws:glue:${local.arn_region}:catalog",
+      "arn:aws:glue:${local.arn_region}:database/${var.proyecto}_gold",
+      "arn:aws:glue:${local.arn_region}:table/${var.proyecto}_gold/*",
+    ]
+  }
+  # Consultas en Athena con la CLI, solo en el workgroup ceiba (tiene el tope de 1 GB por consulta).
+  # Sin ListQueryExecutions ni BatchGetQueryExecution: solo sirven para el historial de la consola.
+  statement {
+    sid = "Athena"
+    actions = ["athena:StartQueryExecution", "athena:GetQueryExecution", "athena:GetQueryResults",
+    "athena:StopQueryExecution", "athena:GetWorkGroup"]
+    resources = ["arn:aws:athena:${local.arn_region}:workgroup/${var.proyecto}"]
+  }
+  # Athena guarda los resultados con los permisos de quien consulta: necesita escribir en athena-results/.
+  statement {
+    sid       = "ResultadosAthena"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
+    resources = ["${var.artifacts_bucket_arn}/athena-results/*"]
+  }
+  statement {
+    sid       = "UbicacionBuckets"
+    actions   = ["s3:GetBucketLocation"]
+    resources = [var.lakehouse_bucket_arn, var.artifacts_bucket_arn]
+  }
+}
+
+resource "aws_iam_user_policy" "andres" {
+  name   = "permisos-ceiba"
+  user   = aws_iam_user.andres.name
+  policy = data.aws_iam_policy_document.andres.json
+}

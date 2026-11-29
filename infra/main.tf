@@ -50,7 +50,7 @@ module "ingestion" {
   role_arn         = module.security.lambda_ingest_role_arn
 }
 
-# #40: jobs de Glue con sus scripts en S3 (por ahora extract_neon y to_bronze).
+# #40: 5 jobs de Glue con sus scripts en S3 y la conexión JDBC ceiba-neon-oltp (sin VPC).
 module "etl" {
   source = "./modules/etl"
 
@@ -58,4 +58,6 @@ module "etl" {
   lakehouse_bucket = module.storage.lakehouse_bucket
   artifacts_bucket = module.storage.artifacts_bucket
   glue_role_arn    = module.security.glue_role_arn
+  neon_oltp_host   = var.neon_oltp_host
+  neon_oltp_db     = var.neon_oltp_db
 }

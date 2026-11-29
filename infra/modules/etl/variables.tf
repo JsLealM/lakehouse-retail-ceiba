@@ -17,3 +17,13 @@ variable "glue_role_arn" {
   description = "Rol ceiba-glue-role (módulo security)"
   type        = string
 }
+
+variable "neon_oltp_host" {
+  description = "Host de Neon OLTP para la URL de la conexión JDBC (va en terraform.tfvars)"
+  type        = string
+}
+
+variable "neon_oltp_db" {
+  description = "Base de Neon OLTP para la URL de la conexión JDBC"
+  type        = string
+}

@@ -4,3 +4,7 @@ correos_alertas = [
   "correo-jhayder@ejemplo.com",
   "correo-andres@ejemplo.com",
 ]
+
+# Host y base de Neon OLTP (los mismos del secreto ceiba/neon-oltp), para la conexión JDBC de Glue.
+neon_oltp_host = "ep-xxxx-xxxx.us-east-2.aws.neon.tech"
+neon_oltp_db   = "neondb"

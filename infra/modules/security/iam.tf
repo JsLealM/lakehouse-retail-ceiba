@@ -304,11 +304,11 @@ data "aws_iam_policy_document" "andres" {
       "arn:aws:logs:${local.arn_region}:log-group:/aws-glue/*",
     ]
   }
-  # Solo el job load_serving (#21): lanzarlo, ver duración y DPU, y detenerlo.
+  # Solo el job job_load_serving (#21): lanzarlo, ver duración y DPU, y detenerlo.
   statement {
     sid       = "JobLoadServing"
     actions   = ["glue:StartJobRun", "glue:GetJobRun", "glue:GetJobRuns", "glue:BatchStopJobRun", "glue:GetJob"]
-    resources = ["arn:aws:glue:${local.arn_region}:job/load_serving"]
+    resources = ["arn:aws:glue:${local.arn_region}:job/job_load_serving"]
   }
   # Leer gold (lo que carga load_serving) para probar en local y comparar conteos.
   statement {

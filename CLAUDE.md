@@ -20,7 +20,7 @@ Tareas: GitHub Projects del repo (https://github.com/users/JsLealM/projects/1). 
 Neon OLTP + 3 lotes (CSV, JSON Lines, CSV regional) + catálogos xlsx
 → S3 landing / bronze / silver / gold (Parquet)
 → Glue Data Catalog + crawlers + Athena
-→ 5 jobs Glue PySpark: `extract_neon`, `to_bronze`, `to_silver`, `to_gold`, `load_serving`
+→ 5 jobs Glue PySpark: `job_extract_neon`, `job_load_bronze`, `job_transform_silver`, `job_transform_gold`, `job_load_serving`
 → modelo estrella → Neon `dw` → API Gateway (HTTP API) + Lambda `api_kpis` → tablero web en Vercel.
 
 Orquestación: Step Functions `pipeline_retail` + DynamoDB `etl_control`.
@@ -52,15 +52,15 @@ Región: `us-east-2` (Ohio). Sin VPC.
 | Región | `us-east-2` (Ohio) |
 | Prefijo de recursos | `ceiba` |
 | Bucket de datos | `ceiba-lakehouse-<id_cuenta>` con carpetas `landing/`, `bronze/`, `silver/`, `gold/` |
-| Bucket de artefactos | `ceiba-artifacts-<id_cuenta>` con `scripts/` (jobs y Lambdas) y `athena-results/` |
+| Bucket de artefactos | `ceiba-artifacts-<id_cuenta>` con `scripts/` (jobs, Lambdas y configuración en `scripts/config/`) y `athena-results/` |
 | Bases del Glue Data Catalog | `ceiba_landing`, `ceiba_bronze`, `ceiba_silver`, `ceiba_gold` |
-| Ruta landing | `landing/fuente=<fuente>/fecha_ingesta=AAAA-MM-DD/<archivo>`. `<fuente>` = `neon_<tabla>` (extract_neon) o `<lote>_<archivo>` en minúscula sin extensión (ingest_drive), p. ej. `fuente=lote_01_facturas`, `fuente=catalogos_metas_venta`: una fuente por archivo = una tabla en el crawler |
+| Ruta landing | `landing/fuente=<fuente>/fecha_ingesta=AAAA-MM-DD/<archivo>`. `<fuente>` = `neon_<tabla>` (job_extract_neon) o `<lote>_<archivo>` en minúscula sin extensión (ingest_drive), p. ej. `fuente=lote_01_facturas`, `fuente=catalogos_metas_venta`: una fuente por archivo = una tabla en el crawler |
 | Ruta bronze | `bronze/<tabla>/fuente=<fuente>/lote=<lote>/` (Parquet) |
 | Ruta silver y gold | `silver/<tabla>/anio=AAAA/mes=MM/` y `gold/<tabla>/anio=AAAA/mes=MM/` (Parquet) |
 | Valores de `lote` | `full` (carga inicial desde Neon), `lote_01`, `lote_02`, `lote_03`, `catalogos` |
-| Secretos | `ceiba/neon-oltp` y `ceiba/neon-dw`, JSON con `host`, `port`, `dbname`, `username`, `password`. `ceiba/neon-dw` trae además `username_lectura` (`api_lectura`) y `password_lectura`: la API usa esos (solo SELECT), `load_serving` usa `username` |
+| Secretos | `ceiba/neon-oltp` y `ceiba/neon-dw`, JSON con `host`, `port`, `dbname`, `username`, `password`. `ceiba/neon-dw` trae además `username_lectura` (`api_lectura`) y `password_lectura`: la API usa esos (solo SELECT), `job_load_serving` usa `username` |
 | Roles IAM | `ceiba-glue-role`, `ceiba-lambda-ingest-role`, `ceiba-lambda-api-role`, `ceiba-sfn-role` (módulo security) |
-| Jobs de Glue (nombre en AWS) | `extract_neon`, `to_bronze`, `to_silver`, `to_gold`, `load_serving`; scripts en `s3://ceiba-artifacts-<id>/scripts/jobs/` |
+| Jobs de Glue (nombre en AWS) | `job_extract_neon`, `job_load_bronze`, `job_transform_silver`, `job_transform_gold`, `job_load_serving`; scripts en `s3://ceiba-artifacts-<id>/scripts/jobs/`; `job_load_bronze` recibe `--config` con la ruta del JSON en `scripts/config/` |
 | Tabla de control | DynamoDB `ceiba-etl-control`, llave `lote` (texto) |
 | Lambdas (nombre en AWS) | `ceiba-ingest-drive`, `ceiba-xlsx-to-csv`, `ceiba-api-kpis` (el rol de Step Functions solo invoca `ceiba-*`) |
 | API (HTTP API) | `ceiba-api`, stage `$default`, una ruta `GET /kpis/<ruta>` por endpoint; CORS solo para el dominio de Vercel (`origenes_cors`). Capa de la Lambda: `ceiba-psycopg` (se construye con `infra/modules/api/construir_capa.sh`) |
@@ -77,7 +77,7 @@ Región: `us-east-2` (Ohio). Sin VPC.
    actual o pide una captura antes de indicar dónde hacer clic.
 2. Prefiere Terraform y la CLI sobre clics en la consola.
 3. Costos: Glue con 2 workers G.1X y timeout de 15-20 min; nunca NAT Gateway ni VPC; nada de notebooks ni
-   sesiones interactivas de Glue; `extract_neon` se ejecuta una sola vez (carga full).
+   sesiones interactivas de Glue; `job_extract_neon` se ejecuta una sola vez (carga full).
 4. Nunca pongas credenciales en el código ni en Git: Secrets Manager en AWS y `.env` local (ignorado).
 5. Desarrolla PySpark en local con la imagen Docker de Glue antes de correr en AWS.
 6. Neon 1 (OLTP, esquema `retail`) es de Jhayder; Neon 2 (`dw`) es de Andres. Siempre `sslmode=require`.

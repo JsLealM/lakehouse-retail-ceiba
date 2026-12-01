@@ -15,7 +15,11 @@ locals {
       "--fuentes"        = "s3://${var.artifacts_bucket}/scripts/config/fuentes_bronze.json"
       "--extra-py-files" = "s3://${var.artifacts_bucket}/scripts/lib/silver_transformaciones.py"
     }
-    job_transform_gold = { "--lote" = "full" }
+    job_transform_gold = {
+      "--lote"           = "full"
+      "--config"         = "s3://${var.artifacts_bucket}/scripts/config/fuentes_gold.json"
+      "--extra-py-files" = "s3://${var.artifacts_bucket}/scripts/lib/gold_transformaciones.py"
+    }
     job_load_serving   = { "--secret_dw" = "${var.proyecto}/neon-dw" }
   }
 
@@ -43,6 +47,20 @@ resource "aws_s3_object" "modulo_silver" {
   key    = "scripts/lib/silver_transformaciones.py"
   source = "${path.root}/../etl/silver_transformaciones.py"
   etag   = filemd5("${path.root}/../etl/silver_transformaciones.py")
+}
+
+resource "aws_s3_object" "config_gold" {
+  bucket = var.artifacts_bucket
+  key    = "scripts/config/fuentes_gold.json"
+  source = "${path.root}/../etl/config/fuentes_gold.json"
+  etag   = filemd5("${path.root}/../etl/config/fuentes_gold.json")
+}
+
+resource "aws_s3_object" "modulo_gold" {
+  bucket = var.artifacts_bucket
+  key    = "scripts/lib/gold_transformaciones.py"
+  source = "${path.root}/../etl/gold_transformaciones.py"
+  etag   = filemd5("${path.root}/../etl/gold_transformaciones.py")
 }
 
 resource "aws_s3_object" "script" {

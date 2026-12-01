@@ -47,7 +47,7 @@ python3 -m venv ~/.venvs/ceiba-api && ~/.venvs/ceiba-api/bin/pip install -r api/
 
 `probar_local.py` lee el secreto de `~/.ceiba_neon_dw.json`, que está **fuera del repo** y tiene los mismos campos que `ceiba/neon-dw`. Mientras no corra `job_load_serving` (#21), los datos son los de `sql/dw/04_filas_prueba.sql`. El resultado esperado está en el encabezado de ese archivo.
 
-## Para la sustentación
+## Decisiones de diseño
 
 - **Consulta parametrizada:** el SQL lleva marcadores `%s` y los valores viajan aparte (`cursor.execute(sql, params)`). La base nunca interpreta lo que escribe el usuario como código SQL. Evita la **inyección SQL**: un `zona=Andina' OR '1'='1` se trataría como texto, y además aquí se rechaza con 400 antes de llegar a la base.
 - **Por qué se cachea el secreto:** Lambda reutiliza el mismo proceso entre peticiones seguidas. Guardar el secreto y la conexión fuera del handler evita pedirle el secreto a Secrets Manager y abrir una conexión TLS nueva en cada llamada. La API responde más rápido y se hacen menos llamadas, que también cuestan.

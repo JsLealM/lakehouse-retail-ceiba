@@ -5,18 +5,25 @@
 
 locals {
   # Argumentos propios de cada job (se suman a los comunes de abajo). Al lanzar el job se pueden cambiar,
-  # p. ej. to_bronze con --lote lote_01.
+  # p. ej. job_load_bronze con --lote lote_01.
   jobs = {
-    extract_neon = { "--secret_oltp" = "${var.proyecto}/neon-oltp" }
-    to_bronze    = { "--lote" = "full" }
-    to_silver    = { "--lote" = "full" }
-    to_gold      = { "--lote" = "full" }
-    load_serving = { "--secret_dw" = "${var.proyecto}/neon-dw" }
+    job_extract_neon     = { "--secret_oltp" = "${var.proyecto}/neon-oltp" }
+    job_load_bronze      = { "--lote" = "full", "--config" = "s3://${var.artifacts_bucket}/scripts/config/fuentes_bronze.json" }
+    job_transform_silver = { "--lote" = "full" }
+    job_transform_gold   = { "--lote" = "full" }
+    job_load_serving     = { "--secret_dw" = "${var.proyecto}/neon-dw" }
   }
 
   # Solo se crean los jobs cuyo script ya está en etl/jobs/. Así el apply no falla mientras un script
   # sigue en su rama: cuando su PR entra a main, el siguiente apply sube el .py y crea el job.
   jobs_listos = { for job, args in local.jobs : job => args if fileexists("${path.root}/../etl/jobs/${job}.py") }
+}
+
+resource "aws_s3_object" "config_bronze" {
+  bucket = var.artifacts_bucket
+  key    = "scripts/config/fuentes_bronze.json"
+  source = "${path.root}/../etl/config/fuentes_bronze.json"
+  etag   = filemd5("${path.root}/../etl/config/fuentes_bronze.json")
 }
 
 resource "aws_s3_object" "script" {
@@ -54,9 +61,10 @@ resource "aws_glue_job" "this" {
   }
 
   default_arguments = merge({
-    "--bucket"                  = var.lakehouse_bucket
-    "--enable-glue-datacatalog" = "true" # Spark puede leer las tablas del Glue Data Catalog
-    "--job-language"            = "python"
+    "--bucket"                           = var.lakehouse_bucket
+    "--enable-glue-datacatalog"          = "true" # Spark puede leer las tablas del Glue Data Catalog
+    "--enable-continuous-cloudwatch-log" = "true"
+    "--job-language"                     = "python"
   }, each.value)
 }
 

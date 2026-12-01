@@ -45,7 +45,7 @@ python3 -m venv ~/.venvs/ceiba-api && ~/.venvs/ceiba-api/bin/pip install -r api/
 ~/.venvs/ceiba-api/bin/python api/probar_local.py api/eventos/resumen.json
 ```
 
-`probar_local.py` lee el secreto de `~/.ceiba_neon_dw.json`, que está **fuera del repo** y tiene los mismos campos que `ceiba/neon-dw`. Mientras no corra `load_serving` (#21), los datos son los de `sql/dw/04_filas_prueba.sql`. El resultado esperado está en el encabezado de ese archivo.
+`probar_local.py` lee el secreto de `~/.ceiba_neon_dw.json`, que está **fuera del repo** y tiene los mismos campos que `ceiba/neon-dw`. Mientras no corra `job_load_serving` (#21), los datos son los de `sql/dw/04_filas_prueba.sql`. El resultado esperado está en el encabezado de ese archivo.
 
 ## Para la sustentación
 

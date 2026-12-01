@@ -276,7 +276,7 @@ resource "aws_iam_user_policy" "jhayder" {
 # ===========================================================================
 # 6. Usuario de Andres (Neon dw, API y tablero): no tiene consola, trabaja con la CLI (aws configure).
 # Solo lo que piden sus issues: probar la Lambda de la API y ver sus logs (#20, #22), y correr
-# load_serving y comparar sus conteos con gold (#21: leer gold en S3 y contarlo en Athena).
+# job_load_serving y comparar sus conteos con gold (#21: leer gold en S3 y contarlo en Athena).
 # NO puede: escribir o borrar en S3, leer secretos, cambiar la Lambda (eso entra por PR y apply),
 # correr los otros jobs, lanzar crawlers, tocar IAM ni crear recursos.
 # La access key NO va en Terraform (quedaría en el estado): Johan la crea con
@@ -304,13 +304,13 @@ data "aws_iam_policy_document" "andres" {
       "arn:aws:logs:${local.arn_region}:log-group:/aws-glue/*",
     ]
   }
-  # Solo el job load_serving (#21): lanzarlo, ver duración y DPU, y detenerlo.
+  # Solo el job job_load_serving (#21): lanzarlo, ver duración y DPU, y detenerlo.
   statement {
     sid       = "JobLoadServing"
     actions   = ["glue:StartJobRun", "glue:GetJobRun", "glue:GetJobRuns", "glue:BatchStopJobRun", "glue:GetJob"]
-    resources = ["arn:aws:glue:${local.arn_region}:job/load_serving"]
+    resources = ["arn:aws:glue:${local.arn_region}:job/job_load_serving"]
   }
-  # Leer gold (lo que carga load_serving) para probar en local y comparar conteos.
+  # Leer gold (lo que carga job_load_serving) para probar en local y comparar conteos.
   statement {
     sid       = "LeerGold"
     actions   = ["s3:GetObject"]

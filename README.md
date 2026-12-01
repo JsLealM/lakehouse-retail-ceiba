@@ -51,7 +51,7 @@ aws lambda invoke --function-name ceiba-xlsx-to-csv --cli-binary-format raw-in-b
   --payload '{}' salida.json
 ```
 
-Cada lote se carga **una sola vez**: si ya está en landing de otro día, `ceiba-ingest-drive` no lo vuelve a subir y responde `"ya_cargado": true` (otra copia con otra `fecha_ingesta` haría que `to_bronze` leyera las dos). Para recargarlo a propósito: `{"lote": "lote_01", "forzar": true}`, y borrar antes la carpeta vieja.
+Cada lote se carga **una sola vez**: si ya está en landing de otro día, `ceiba-ingest-drive` no lo vuelve a subir y responde `"ya_cargado": true` (otra copia con otra `fecha_ingesta` haría que `job_load_bronze` leyera las dos). Para recargarlo a propósito: `{"lote": "lote_01", "forzar": true}`, y borrar antes la carpeta vieja.
 
 Si el profesor publica el `lote_03` en otro archivo de Drive, se pasa su id sin cambiar el código: `{"lote": "lote_03", "drive_id": "<id>", "carpeta": "<carpeta dentro del zip>"}`.
 

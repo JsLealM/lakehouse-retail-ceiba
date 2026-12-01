@@ -8,11 +8,11 @@
 -- dim_cliente tampoco se carga aquí: el tablero no la usa y así ningún dato
 -- de clientes, ni siquiera el documento con hash, sale de gold.
 --
--- Quién escribe: load_serving (usuario neondb_owner). Para cada tabla hace
+-- Quién escribe: job_load_serving (usuario neondb_owner). Para cada tabla hace
 -- TRUNCATE + INSERT, cargando primero las dimensiones y después los hechos.
 -- Quién lee: la Lambda ceiba-api-kpis con el usuario api_lectura (solo SELECT).
 --
--- Las llaves sustitutas (*_sk) las genera to_gold; aquí se reciben tal cual.
+-- Las llaves sustitutas (*_sk) las genera job_transform_gold; aquí se reciben tal cual.
 -- Se puede volver a ejecutar: borra y crea el esquema completo. Si se vuelve a
 -- ejecutar, hay que correr también 02_usuario_lectura.sql, porque al borrar el
 -- esquema se pierden los permisos de api_lectura.
@@ -22,7 +22,7 @@ DROP SCHEMA IF EXISTS dw CASCADE;
 CREATE SCHEMA dw;
 
 COMMENT ON SCHEMA dw IS
-    'Capa de servicio del tablero Ceiba: dimensiones, fact_metas y agregados. Lo llena load_serving.';
+    'Capa de servicio del tablero Ceiba: dimensiones, fact_metas y agregados. Lo llena job_load_serving.';
 
 -- -----------------------------------------------------------------------------
 -- Dimensiones

@@ -17,7 +17,7 @@ FROM information_schema.tables
 WHERE table_schema = 'dw'
 ORDER BY table_name;
 
-\echo '3. Lectura de prueba (0 filas hasta que corra load_serving)'
+\echo '3. Lectura de prueba (0 filas hasta que corra job_load_serving)'
 SELECT count(*) AS filas_dim_tienda FROM dw.dim_tienda;
 
 \echo '4. Intento de escritura: DEBE fallar'

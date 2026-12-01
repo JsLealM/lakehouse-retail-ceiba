@@ -54,6 +54,23 @@ aws glue start-crawler --name ceiba-crawler-landing    # también ceiba-crawler-
 - **Festivos:** todas sus columnas son texto y el crawler no detecta el encabezado (columnas `col0`, `col1`, `col2`); el encabezado se descarta en el conteo. Silver lee el CSV directo de S3 y no le afecta.
 - **Clientes en bronze:** los de `lote_01` (CSV, snake_case) y `lote_02` (JSON, camelCase) tienen columnas distintas, así que van en fuentes distintas (`fuente=clientes` y `fuente=clientes_json`) y el crawler crea una tabla para cada una: `fuente_clientes` y `fuente_clientes_json`. Si compartieran carpeta, el crawler no podría juntarlas en una sola tabla.
 
+### Silver
+
+Después de `job_transform_silver`, correr `ceiba-crawler-silver` y `sql/athena_conteos_silver.sql`. Silver deja una versión por llave, así que compara las filas de silver contra las **llaves distintas** de bronze (todos los lotes juntos): las 17 tablas deben dar `coincide = true`. `versiones_descartadas` cuenta las versiones anteriores de un mismo registro.
+
+```bash
+aws glue start-crawler --name ceiba-crawler-silver
+```
+
+### Gold
+
+Después de `job_transform_gold`, correr `ceiba-crawler-gold` y `sql/athena_conteos_gold.sql`: los 22 chequeos deben dar `coincide = true` (hechos con las mismas filas y montos que silver, agregados iguales a las facturas emitidas y una fila por registro en cada dimensión).
+
+```bash
+aws glue start-job-run --job-name job_transform_gold
+aws glue start-crawler --name ceiba-crawler-gold
+```
+
 ## 4. API del tablero
 
 `GET <api_url>/kpis/<ruta>`: API Gateway (HTTP API `ceiba-api`) llama a la Lambda `ceiba-api-kpis`, que consulta Neon dw con el usuario de solo lectura. La URL sale con `terraform output api_url`.

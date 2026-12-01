@@ -247,7 +247,11 @@ Las reglas completas están en [`docs/reglas_calidad.md`](docs/reglas_calidad.md
 | Documento del cliente en claro | Se reemplaza por `cliente_hash` (SHA-256 de tipo y número) y se eliminan las columnas originales |
 | Dos festivos el mismo día | La llave de festivos es `fecha + nombre`; gold los agrupa por fecha para no duplicar ventas |
 
-Cada carga se valida con conteos en Athena ([`sql/athena_conteos.sql`](sql/athena_conteos.sql)): landing y bronze coinciden en las **23 fuentes**.
+Cada capa se valida con conteos en Athena:
+
+- **Landing → bronze** ([`sql/athena_conteos.sql`](sql/athena_conteos.sql)): las **23 fuentes** tienen las mismas filas.
+- **Bronze → silver** ([`sql/athena_conteos_silver.sql`](sql/athena_conteos_silver.sql)): en las **17 tablas**, las filas de silver son iguales a las llaves distintas de bronze (sin pérdidas ni duplicados). Resultado en [`docs/evidencias/avance2/42-conteos-athena-silver.md`](docs/evidencias/avance2/42-conteos-athena-silver.md).
+- **Silver → gold** ([`sql/athena_conteos_gold.sql`](sql/athena_conteos_gold.sql)): **22 chequeos**. Los hechos conservan todas las filas y montos, los agregados suman lo mismo que las facturas emitidas y cada dimensión tiene una fila por registro. Resultado en [`docs/evidencias/avance2/42-conteos-athena-gold.md`](docs/evidencias/avance2/42-conteos-athena-gold.md).
 
 <details>
 <summary><b>Ver conteos de landing y bronze en Athena</b></summary>
@@ -353,9 +357,10 @@ terraform destroy
 | Infraestructura base, catálogo, Athena, alertas y presupuestos | ✅ Desplegado |
 | Ingesta a landing (Neon, lotes 1 y 2 y catálogos) | ✅ Cargado y validado |
 | Bronze | ✅ 23 fuentes, conteos iguales a landing |
-| Silver | ✅ Job desplegado y probado |
+| Silver | ✅ 17 tablas; conteos validados contra bronze |
 | CI y protección de `main` | ✅ Activo |
-| Gold y carga a Neon `dw` | 🔄 En desarrollo |
+| Gold | ✅ 14 tablas; conteos validados contra silver |
+| Carga a Neon `dw` | 🔄 En desarrollo |
 | API y tablero | 🔄 Primer endpoint en AWS; tablero con datos de ejemplo |
 | Step Functions y lote 3 | ⏳ Pendiente |
 

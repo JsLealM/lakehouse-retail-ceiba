@@ -120,7 +120,7 @@ def escribir_parquet_bronze(df, spec, lote):
     logger.info(f"escribir_parquet_bronze: ok fuente={spec['fuente']}")
 
 
-def validar_conteo_bronze(spec, filas_landing):
+def validar_conteo_bronze(spec, filas_landing, lote):
     logger.info(f"validar_conteo_bronze: inicio fuente={spec['fuente']}")
     try:
         destino = f"{raiz}/bronze/{spec['tabla']}/fuente={spec['fuente']}/lote={lote}/"
@@ -145,7 +145,7 @@ def main():
             filas_landing = contar_filas_landing(df, spec)
             df_bronze = agregar_columnas_control(df, spec, lote)
             escribir_parquet_bronze(df_bronze, spec, lote)
-            validar_conteo_bronze(spec, filas_landing)
+            validar_conteo_bronze(spec, filas_landing, lote)
         job.commit()
     except Exception as e:
         logger.error(f"main: fallo lote={lote}: {e}")

@@ -2,7 +2,7 @@
 -- Neon 2 (dw): FILAS DE PRUEBA para desarrollar la API (#20)
 -- Datos inventados, marcados con "(PRUEBA)" y llaves 901 en adelante.
 -- Se ejecuta con neondb_owner. Se borran con 05_borrar_filas_prueba.sql, o solas
--- cuando load_serving haga TRUNCATE para la carga real (#21).
+-- cuando job_load_serving haga TRUNCATE para la carga real (#21).
 --
 -- Resultado esperado de GET /kpis/resumen?desde=2026-07-01&hasta=2026-07-31:
 --   ventaNeta 12500000, facturas 250, ticketPromedio 50000, unidadesPorTicket 5.24

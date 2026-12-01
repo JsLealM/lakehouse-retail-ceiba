@@ -26,13 +26,13 @@ En `dw` solo va lo que consulta el tablero. Las ventas a grano atómico (`fact_v
 | `agg_ventas_hora` | mes × tienda × día de la semana × hora × festivo | `/kpis/dia-hora` |
 | `agg_pagos_dia` | día × tienda × medio de pago | `/kpis/canales-pagos` |
 
-Reglas que `to_gold` y `load_serving` deben respetar:
+Reglas que `job_transform_gold` y `job_load_serving` deben respetar:
 
-- Las llaves `*_sk` las genera `to_gold`; `dw` las recibe tal cual.
+- Las llaves `*_sk` las genera `job_transform_gold`; `dw` las recibe tal cual.
 - `cod_municipio_dane` lleva 5 dígitos con el cero inicial (`05001`). La tabla rechaza `5001`.
 - `dia_semana` va de 1 (lunes) a 7 (domingo).
 - `venta_neta` es el valor sin IVA y después de descuentos. Las facturas anuladas no se suman.
-- `load_serving` carga primero las dimensiones y después los hechos. Para recargar se puede usar `TRUNCATE ... CASCADE` sobre las dimensiones.
+- `job_load_serving` carga primero las dimensiones y después los hechos. Para recargar se puede usar `TRUNCATE ... CASCADE` sobre las dimensiones.
 
 **Pendiente:** la tabla para `/kpis/productos` (pregunta 8), que hay que acordar con Jhayder.
 

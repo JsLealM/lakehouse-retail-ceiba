@@ -12,7 +12,7 @@ Vamos a construir de punta a punta la plataforma de datos de **Ceiba**, una cade
 
 Con estos insumos montamos un **Lakehouse en AWS** sobre Amazon S3, organizado en las capas **landing → bronze → silver → gold**:
 
-- **Ingesta**: dos funciones Lambda (`ingest_drive` y `xlsx_to_csv`) y un job de Glue (`extract_neon`) llevan los datos a landing.
+- **Ingesta**: dos funciones Lambda (`ingest_drive` y `xlsx_to_csv`) y un job de Glue (`job_extract_neon`) llevan los datos a landing.
 - **Transformación**: trabajos de **AWS Glue en PySpark** los convierten a Parquet. Por el camino se limpian, se deduplican y se anonimizan.
 - **Modelado y consulta**: en gold armamos un **modelo estrella**, que se cataloga en Glue Data Catalog y se consulta con Athena.
 - **Capa de servicio**: las dimensiones, las metas y las tablas agregadas se cargan en un segundo proyecto de Neon (`dw`).
@@ -62,8 +62,8 @@ El equipo se divide en tres roles. Cada integrante es responsable de una parte, 
 | Rol | Integrante | Responsabilidades | Módulos y componentes |
 |---|---|---|---|
 | **A · Infraestructura y orquestación** | Johan Leal | Cuenta AWS y usuarios IAM, alertas de presupuesto, Terraform completo, Lambdas de ingesta, Step Functions y control de lotes, conteos en Athena, evidencia de `terraform destroy` | `security`, `storage`, `catalog`, `ingestion`, `orchestration`, `observability` |
-| **B · Ingeniería de datos** | Jhayder Florez | Restauración de la base en Neon, desarrollo local con la imagen Docker de Glue, jobs PySpark de extracción y transformación, reglas de calidad y deduplicación documentadas, lectura de los tres formatos de lote | `etl`: `extract_neon`, `to_bronze`, `to_silver`, `to_gold` |
-| **C · Serving, API y tablero** | Andres Benitez | Esquema `dw` en el segundo Neon con usuario de solo lectura, carga de la capa de servicio, Lambda de la API, endpoints y documentación OpenAPI, tablero web en Vercel | `etl`: `load_serving`; `api`; frontend |
+| **B · Ingeniería de datos** | Jhayder Florez | Restauración de la base en Neon, desarrollo local con la imagen Docker de Glue, jobs PySpark de extracción y transformación, reglas de calidad y deduplicación documentadas, lectura de los tres formatos de lote | `etl`: `job_extract_neon`, `job_load_bronze`, `job_transform_silver`, `job_transform_gold` |
+| **C · Serving, API y tablero** | Andres Benitez | Esquema `dw` en el segundo Neon con usuario de solo lectura, carga de la capa de servicio, Lambda de la API, endpoints y documentación OpenAPI, tablero web en Vercel | `etl`: `job_load_serving`; `api`; frontend |
 
 Las tareas compartidas son el README, los diagramas, la documentación de reglas y los ensayos de la sustentación.
 
@@ -78,10 +78,10 @@ El proyecto va del lunes 23 de noviembre al miércoles 9 de diciembre de 2026, e
 | Lun 23 | Lectura del enunciado y la arquitectura; creación de la cuenta AWS, MFA y usuarios IAM | Lectura del enunciado; revisión de los datos y los lotes | Lectura del enunciado; revisión de las 8 preguntas de negocio |
 | Mar 24 | Alertas de presupuesto en la consola; repositorio en GitHub con su estructura | Creación del proyecto Neon 1 y restauración del `.pgdump` | Creación del proyecto Neon 2; elección del stack del tablero |
 | Mié 25 | Terraform: backend de estado y módulos `storage` y `security` | Verificación de conteos en Neon; imagen Docker de Glue en local | Boceto (wireframe) del tablero |
-| Jue 26 | Módulos `catalog` y `observability`; primer `terraform apply` | Job `extract_neon` en local; prueba de conexión a Neon | Proyecto Next.js y despliegue inicial en Vercel |
-| Vie 27 | Módulo `ingestion`: Lambdas `ingest_drive` y `xlsx_to_csv` | Job `to_bronze` con columnas de control y `_hash_registro` | Prototipo del tablero con datos de ejemplo |
-| Sáb 28 | Carga de lotes 1 y 2 y catálogos a landing; crawlers | Ejecución de `extract_neon` (carga full) y `to_bronze` en AWS | DDL del esquema `dw` (modelo estrella) |
-| Dom 29 | Conteos landing y bronze en Athena | Inicio de `to_silver` | Ajustes al prototipo |
+| Jue 26 | Módulos `catalog` y `observability`; primer `terraform apply` | Job `job_extract_neon` en local; prueba de conexión a Neon | Proyecto Next.js y despliegue inicial en Vercel |
+| Vie 27 | Módulo `ingestion`: Lambdas `ingest_drive` y `xlsx_to_csv` | Job `job_load_bronze` con columnas de control y `_hash_registro` | Prototipo del tablero con datos de ejemplo |
+| Sáb 28 | Carga de lotes 1 y 2 y catálogos a landing; crawlers | Ejecución de `job_extract_neon` (carga full) y `job_load_bronze` en AWS | DDL del esquema `dw` (modelo estrella) |
+| Dom 29 | Conteos landing y bronze en Athena | Inicio de `job_transform_silver` | Ajustes al prototipo |
 
 **Lunes 30 de noviembre · Avance 1:** base restaurada en Neon, Terraform base aplicado, carga en landing y bronze, prototipo del tablero.
 
@@ -89,8 +89,8 @@ El proyecto va del lunes 23 de noviembre al miércoles 9 de diciembre de 2026, e
 
 | Fecha | Johan Leal · Infraestructura | Jhayder Florez · Datos | Andres Benitez · API y tablero |
 |---|---|---|---|
-| Lun 30 | Entrega del Avance 1; módulo `etl` (5 jobs, 2 workers G.1X) | `to_silver`: tipado, deduplicación, DIVIPOLA y anonimización | Lambda `api_kpis` con lectura del secreto |
-| Mar 01 | Módulo `api`: HTTP API, CORS, throttling y permisos | `to_gold`: dimensiones, hechos y llaves sustitutas | `load_serving` hacia Neon `dw` (con B) |
+| Lun 30 | Entrega del Avance 1; módulo `etl` (5 jobs, 2 workers G.1X) | `job_transform_silver`: tipado, deduplicación, DIVIPOLA y anonimización | Lambda `api_kpis` con lectura del secreto |
+| Mar 01 | Módulo `api`: HTTP API, CORS, throttling y permisos | `job_transform_gold`: dimensiones, hechos y llaves sustitutas | `job_load_serving` hacia Neon `dw` (con B) |
 | Mié 02 | Conteos por capa en Athena | Documento de reglas de calidad | Primer endpoint en producción |
 | Jue 03 | Step Functions `pipeline_retail` y tabla `etl_control` | Lógica incremental y lectura del CSV regional | Endpoints restantes |
 | Vie 04 | Reintentos, captura de errores y estado de fallo | Agregados (`agg_ventas_dia`, `agg_ventas_hora`, `agg_pagos_dia`) y `fact_metas` | Conexión del tablero a la API; filtros |

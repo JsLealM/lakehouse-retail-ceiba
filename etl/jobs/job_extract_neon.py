@@ -77,7 +77,7 @@ def leer_credenciales_neon(secret):
     return cred
 
 
-def calcular_limites_particion(tabla):
+def calcular_limites_particion(tabla, opciones_jdbc):
     logger.info(f"calcular_limites_particion: inicio tabla={tabla}")
     try:
         limites = (spark.read.format("jdbc").options(**opciones_jdbc)
@@ -90,13 +90,13 @@ def calcular_limites_particion(tabla):
     return limites
 
 
-def leer_tabla_neon(tabla):
+def leer_tabla_neon(tabla, opciones_jdbc):
     logger.info(f"leer_tabla_neon: inicio tabla={tabla}")
     try:
         consulta = CONSULTAS_ESPECIALES.get(tabla, f"SELECT * FROM retail.{tabla}")
         lector = spark.read.format("jdbc").options(**opciones_jdbc).option("dbtable", f"({consulta}) AS q")
         if tabla in TABLAS_GRANDES:
-            limites = calcular_limites_particion(tabla)
+            limites = calcular_limites_particion(tabla, opciones_jdbc)
             lector = (lector.option("partitionColumn", "numero")
                       .option("lowerBound", str(limites["lo"]))
                       .option("upperBound", str(limites["hi"]))
@@ -125,7 +125,6 @@ def escribir_parquet_landing(df, tabla):
 def main():
     logger.info("main: inicio extracción Neon")
     try:
-        global opciones_jdbc
         cred = leer_credenciales_neon(args["secret_oltp"])
         opciones_jdbc = {
             "url": f"jdbc:postgresql://{cred['host']}:{cred['port']}/{cred['dbname']}?sslmode=require",
@@ -135,7 +134,7 @@ def main():
         # Solo se reemplazan las particiones de fecha escritas en esta corrida.
         spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
         for tabla in TABLAS:
-            df = leer_tabla_neon(tabla)
+            df = leer_tabla_neon(tabla, opciones_jdbc)
             escribir_parquet_landing(df, tabla)
         job.commit()
     except Exception as e:

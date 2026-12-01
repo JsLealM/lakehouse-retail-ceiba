@@ -1,0 +1,15 @@
+# Reglas de gold
+
+- Gold reconstruye sus tablas desde silver; `--lote` identifica la corrida, no filtra los datos consolidados de silver. Silver ya contiene fechas locales de Colombia, por lo que gold no vuelve a convertirlas.
+- Las claves sustitutas de tienda, producto, canal y medio de pago se recalculan por orden de clave natural en cada reconstrucción SCD tipo 1. La clave positiva de cliente se calcula con `xxhash64` sobre `cliente_hash`, sin ventana global, y se detectan colisiones; `-1` queda reservado para consumidor final. Todas las tablas de gold deben actualizarse juntas antes de cargar serving; las claves ordenadas pueden cambiar entre corridas.
+- `dim_fecha` contiene un día por fila y combina las celebraciones de una fecha en un solo texto. `fecha_sk` es AAAAMMDD y el día de semana va de lunes=1 a domingo=7. El intervalo cubre los años de facturas, festivos y columnas de metas disponibles.
+- `dim_cliente` incluye `cliente_sk = -1` para consumidor final y asigna municipio `Sin dato` cuando no hay municipio. Una factura con hash informado pero sin cliente correspondiente falla en vez de tratarse como consumidor final.
+- `fact_ventas` tiene una fila por línea de factura. El valor total de la línea incluye IVA; la venta neta es `total_linea - iva_linea`. Se conservan los estados E y A en el hecho; los agregados solo incluyen facturas emitidas (E).
+- `fact_pagos` tiene una fila por pago. `fact_metas` tiene una fila por tienda y mes, obtenida al despivotar las columnas mensuales del catálogo.
+- Las referencias a dimensiones deben resolverse y las uniones no deben alterar los conteos de líneas o pagos. El job compara el neto de silver con el hecho y los totales de ventas y pagos emitidos con sus agregados.
+- `agg_ventas_dia` tiene grano día × tienda × canal; `agg_ventas_hora` tiene grano mes × tienda × día de semana × hora × festivo. El número de facturas se cuenta por la llave compuesta de tienda, prefijo y número, no por cantidad de líneas. `agg_pagos_dia` tiene grano día × tienda × medio de pago.
+- Las dimensiones y agregados se escriben en sus respectivas carpetas de gold; los hechos se particionan por año y mes. Las escrituras usan overwrite por tabla y no son atómicas entre tablas.
+
+El agregado para la pregunta de productos P8 sigue pendiente de acuerdo con Andrés, según las issues #10 y #13. Las pruebas sintéticas no sustituyen la validación con todas las fuentes reales antes de desplegar.
+
+Glue se usa porque el volumen incluye millones de líneas de factura y debe procesarse de forma distribuida. Las dimensiones pequeñas se distribuyen con broadcast y se reutilizan los hechos intermedios mediante persistencia; los hechos se almacenan por año y mes sin forzar que un único ejecutor escriba cada mes. Un fallo durante la escritura puede dejar gold mezclado entre versiones porque los overwrites por tabla no son una transacción: no se debe cargar serving hasta que el job finalice y valide correctamente; para recuperar se requiere reconstruir gold completo.

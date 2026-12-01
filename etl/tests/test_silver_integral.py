@@ -2,7 +2,6 @@
 import json
 import sys
 import tempfile
-from datetime import datetime
 from pathlib import Path
 
 from pyspark.sql import SparkSession
@@ -11,7 +10,7 @@ from pyspark.sql import functions as F
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "jobs"))
 from job_transform_silver import transformar_tablas
-from silver_transformaciones import escribir_parquet_temporal, publicar_parquet_silver, reconciliar_lotes_bronze
+from silver_transformaciones import escribir_parquet_silver, reconciliar_lotes_bronze
 
 
 class Logger:
@@ -68,11 +67,8 @@ def main():
             lineas = reconciliar_lotes_bronze([("lote_01", lineas_anteriores), ("lote_02", lineas_nuevas)], "detalle_factura", reglas, Logger())
             assert {r.linea: r.sku for r in lineas.collect()} == {1: "C", 2: "B"}
             salida = str(raiz / "silver/factura")
-            for intento in (1, 2):
-                temporal = str(raiz / f"temporal/{intento}")
-                respaldo = str(raiz / f"respaldo/{intento}")
-                escribir_parquet_temporal(tablas["factura"], temporal, "factura", Logger())
-                publicar_parquet_silver(spark, temporal, salida, respaldo, Logger())
+            for _ in (1, 2):  # reejecutar no duplica: el overwrite reemplaza la tabla
+                escribir_parquet_silver(tablas["factura"], salida, "factura", Logger())
                 resultado = spark.read.parquet(salida)
                 assert resultado.count() == 2 and resultado.select("cod_tienda", "prefijo", "numero").distinct().count() == 2
             solo_catalogos = transformar_tablas(spark, str(raiz), "catalogos", fuentes, reglas, Logger())

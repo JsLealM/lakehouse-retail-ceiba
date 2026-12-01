@@ -1,8 +1,14 @@
 """Pruebas locales con spark-submit; no utiliza servicios de AWS."""
+import os
 import sys
 import json
 import tempfile
+import time
 from pathlib import Path
+
+# Glue corre en UTC: así las fechas que trae collect() se ven igual en cualquier máquina.
+os.environ["TZ"] = "UTC"
+time.tzset()
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
@@ -17,7 +23,7 @@ from silver_transformaciones import (anonimizar_documento_cliente, deduplicar_ll
                                     normalizar_fuente_bronze, extraer_componentes_ventas,
                                     reconciliar_lotes_bronze, procesar_lote_transaccional,
                                     leer_configuracion_json, preparar_particiones_silver,
-                                    escribir_parquet_temporal, publicar_parquet_silver,
+                                    escribir_parquet_silver,
                                     normalizar_catalogo_bronze)
 
 
@@ -106,32 +112,14 @@ def main():
             assert resultado["factura"].count() == 1
             assert resultado["detalle_factura"].count() == 2 and resultado["pago_factura"].count() == 2
             particionado = preparar_particiones_silver(resultado["factura"], "factura", reglas, logger)
-            destino = ruta / "temporal/factura"
-            escribir_parquet_temporal(particionado, str(destino), "factura", logger)
+            destino = ruta / "silver/factura"
+            escribir_parquet_silver(particionado, str(destino), "factura", logger)
             escrito = spark.read.parquet(str(destino))
             assert escrito.first().anio == 2026 and escrito.first().mes == 9
-            try:
-                escribir_parquet_temporal(particionado, str(destino), "factura", logger)
-                raise AssertionError("La escritura no debe sobrescribir la ruta temporal")
-            except AssertionError:
-                raise
-            except Exception:
-                pass
-            final = ruta / "silver/factura"
-            final.parent.mkdir(parents=True, exist_ok=True)
-            publicar_parquet_silver(spark, str(destino), str(final), str(ruta / "respaldo/factura"), logger)
-            assert spark.read.parquet(str(final)).count() == 1
-            segundo = ruta / "temporal/factura_2"
-            escribir_parquet_temporal(particionado, str(segundo), "factura", logger)
-            publicar_parquet_silver(spark, str(segundo), str(final), str(ruta / "respaldo/factura"), logger)
-            assert spark.read.parquet(str(final)).count() == 1
-            try:
-                publicar_parquet_silver(spark, str(ruta / "temporal/inexistente"), str(final), str(ruta / "respaldo/factura"), logger)
-                raise AssertionError("Debe fallar la promoción de una ruta inexistente")
-            except AssertionError:
-                raise
-            except Exception:
-                assert spark.read.parquet(str(final)).count() == 1
+            # Reejecutar reemplaza la tabla: no duplica filas y queda un archivo por partición.
+            escribir_parquet_silver(particionado, str(destino), "factura", logger)
+            assert spark.read.parquet(str(destino)).count() == 1
+            assert len(list(destino.glob("anio=*/mes=*/*.parquet"))) == 1
         geografias = spark.createDataFrame([("5001", "Medellín")], "codigo_municipio string, nombre_municipio string")
         df = spark.createDataFrame([("5001",)], "cod_municipio_dane string")
         unido = validar_codigos_dane(df, geografias, "cod_municipio_dane", "codigo_municipio", logger).first()

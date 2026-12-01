@@ -85,7 +85,7 @@ def anonimizar_documento_cliente(df, tipo, numero, logger):
             raise ValueError("Hay documentos de cliente incompletos")
         resultado = (df.withColumn("cliente_hash", F.when(
             tipo_col.isNotNull() & (tipo_col != "") & numero_col.isNotNull() & (numero_col != ""),
-            F.sha2(F.concat(tipo_col, numero_col), 256)))
+            F.sha2(F.concat_ws("|", tipo_col, numero_col), 256)))
             .drop(tipo, numero))
     except Exception as error:
         logger.error(f"anonimizar_documento_cliente: fallo: {error}")
@@ -449,47 +449,12 @@ def preparar_particiones_silver(df, tabla, reglas, logger):
     return resultado
 
 
-def escribir_parquet_temporal(df, ruta, tabla, logger):
-    """Escribe una ruta temporal nueva; nunca sobrescribe una ruta existente."""
-    logger.info(f"escribir_parquet_temporal: inicio tabla={tabla} ruta={ruta}")
+def escribir_parquet_silver(df, ruta, tabla, logger):
+    """Reemplaza la tabla silver completa; un archivo por partición anio/mes."""
+    logger.info(f"escribir_parquet_silver: inicio tabla={tabla} ruta={ruta}")
     try:
-        df.write.mode("errorifexists").partitionBy("anio", "mes").parquet(ruta)
+        df.repartition("anio", "mes").write.mode("overwrite").partitionBy("anio", "mes").parquet(ruta)
     except Exception as error:
-        logger.error(f"escribir_parquet_temporal: fallo tabla={tabla}: {error}")
+        logger.error(f"escribir_parquet_silver: fallo tabla={tabla}: {error}")
         raise
-    logger.info(f"escribir_parquet_temporal: ok tabla={tabla}")
-
-
-def publicar_parquet_silver(spark, temporal, destino, respaldo, logger):
-    """Publica una tabla temporal y trata de restaurar la anterior ante fallos de promoción."""
-    logger.info(f"publicar_parquet_silver: inicio destino={destino}")
-    anterior_movido = False
-    try:
-        jvm = spark.sparkContext._jvm
-        configuracion = spark.sparkContext._jsc.hadoopConfiguration()
-        origen = jvm.org.apache.hadoop.fs.Path(temporal)
-        actual = jvm.org.apache.hadoop.fs.Path(destino)
-        copia = jvm.org.apache.hadoop.fs.Path(respaldo)
-        fs = actual.getFileSystem(configuracion)
-        if fs.exists(copia):
-            raise ValueError("La ruta de respaldo ya existe")
-        fs.mkdirs(actual.getParent())
-        fs.mkdirs(copia.getParent())
-        if fs.exists(actual):
-            if not fs.rename(actual, copia):
-                raise RuntimeError("No se pudo respaldar la tabla silver anterior")
-            anterior_movido = True
-        if not fs.rename(origen, actual):
-            raise RuntimeError("No se pudo publicar la tabla silver")
-        if anterior_movido and not fs.delete(copia, True):
-            logger.error(f"publicar_parquet_silver: no se pudo borrar el respaldo {respaldo}")
-    except Exception as error:
-        if anterior_movido:
-            try:
-                if not fs.exists(actual) and not fs.rename(copia, actual):
-                    logger.error(f"publicar_parquet_silver: no se pudo restaurar {respaldo}")
-            except Exception as restauracion:
-                logger.error(f"publicar_parquet_silver: fallo al restaurar {respaldo}: {restauracion}")
-        logger.error(f"publicar_parquet_silver: fallo destino={destino}: {error}")
-        raise
-    logger.info(f"publicar_parquet_silver: ok destino={destino}")
+    logger.info(f"escribir_parquet_silver: ok tabla={tabla}")

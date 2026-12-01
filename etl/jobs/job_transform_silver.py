@@ -1,6 +1,7 @@
-"""Transforma bronze en silver; requiere configuración y módulo auxiliar en S3."""
+"""Transforma bronze en silver; requiere configuración y módulo auxiliar en S3.
+
+Cada corrida reconstruye silver desde bronze: si falla a mitad, basta con volver a correrla."""
 import sys
-import uuid
 
 from awsglue.context import GlueContext
 from awsglue.job import Job
@@ -10,7 +11,7 @@ from pyspark.sql import functions as F
 
 from silver_transformaciones import (leer_configuracion_json, leer_fuente_bronze,
     normalizar_catalogo_bronze, deduplicar_llaves_negocio, procesar_lote_transaccional, reconciliar_lotes_bronze,
-    preparar_particiones_silver, escribir_parquet_temporal, publicar_parquet_silver)
+    preparar_particiones_silver, escribir_parquet_silver)
 
 
 def seleccionar_lotes_disponibles(spark, raiz, pedido, fuentes, reglas, logger):
@@ -114,18 +115,15 @@ def main():
     try:
         job.init(args["JOB_NAME"], args)
         spark.conf.set("spark.sql.session.timeZone", "UTC")
+        # static: el overwrite reemplaza la tabla completa (silver se reconstruye desde bronze en cada corrida).
+        spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")
         raiz = args["bucket"] if args["bucket"].startswith("/") else "s3://" + args["bucket"]
         reglas = leer_configuracion_json(spark, args["config"], logger)
         fuentes = leer_configuracion_json(spark, args["fuentes"], logger)
         tablas = transformar_tablas(spark, raiz, args["lote"], fuentes, reglas, logger)
-        identificador = uuid.uuid4().hex
-        base_temporal = f"{raiz}/_temporal_silver/{identificador}"
         for tabla, df in tablas.items():
-            escribir_parquet_temporal(df, f"{base_temporal}/nuevo/{tabla}", tabla, logger)
+            escribir_parquet_silver(df, f"{raiz}/silver/{tabla}", tabla, logger)
             df.unpersist()
-        for tabla in tablas:
-            publicar_parquet_silver(spark, f"{base_temporal}/nuevo/{tabla}",
-                                    f"{raiz}/silver/{tabla}", f"{base_temporal}/respaldo/{tabla}", logger)
         job.commit()
     except Exception as error:
         logger.error(f"main: fallo lote={args['lote']}: {error}")

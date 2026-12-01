@@ -7,16 +7,16 @@ locals {
   # Argumentos propios de cada job (se suman a los comunes de abajo). Al lanzar el job se pueden cambiar,
   # p. ej. job_load_bronze con --lote lote_01.
   jobs = {
-    job_extract_neon     = { "--secret_oltp" = "${var.proyecto}/neon-oltp" }
-    job_load_bronze      = { "--lote" = "full", "--config" = "s3://${var.artifacts_bucket}/scripts/config/fuentes_bronze.json" }
+    job_extract_neon = { "--secret_oltp" = "${var.proyecto}/neon-oltp" }
+    job_load_bronze  = { "--lote" = "full", "--config" = "s3://${var.artifacts_bucket}/scripts/config/fuentes_bronze.json" }
     job_transform_silver = {
       "--lote"           = "full"
       "--config"         = "s3://${var.artifacts_bucket}/scripts/config/reglas_silver.json"
       "--fuentes"        = "s3://${var.artifacts_bucket}/scripts/config/fuentes_bronze.json"
       "--extra-py-files" = "s3://${var.artifacts_bucket}/scripts/lib/silver_transformaciones.py"
     }
-    job_transform_gold   = { "--lote" = "full" }
-    job_load_serving     = { "--secret_dw" = "${var.proyecto}/neon-dw" }
+    job_transform_gold = { "--lote" = "full" }
+    job_load_serving   = { "--secret_dw" = "${var.proyecto}/neon-dw" }
   }
 
   # Solo se crean los jobs cuyo script ya está en etl/jobs/. Así el apply no falla mientras un script

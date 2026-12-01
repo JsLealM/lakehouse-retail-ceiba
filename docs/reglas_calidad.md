@@ -1,6 +1,6 @@
-# Reglas de calidad de silver: implementación en curso
+# Reglas de calidad de silver
 
-Este documento describe el trabajo en curso de la issue #9. La implementación todavía no está aprobada para desplegarse o procesar datos reales.
+Este documento describe las reglas de calidad implementadas en silver para la issue #9.
 
 - Las fuentes y los lotes se leen desde el catálogo de bronze; cada ejecución reconstruye silver con **todos** los lotes completos que haya en bronze (full, lote 1, lote 2 y lote 3 cuando llegue), así nunca se pierden versiones anteriores y reejecutar o reintentar (por ejemplo desde Step Functions) da el mismo resultado. `--lote` solo indica qué lote debe existir: si no está en bronze, el job falla. Se rechazan lotes incompletos o huecos en la secuencia (p. ej. lote 3 sin lote 2). Con `--lote catalogos` solo se reescriben los tres catálogos.
 - Silver conserva las columnas configuradas para las necesidades conocidas de gold y trazabilidad, en vez de copiar automáticamente todas las columnas de bronze. Por ejemplo, descarta nombres, correo y celular del cliente y el número de autorización de pagos. El contrato debe revisarse con quien implemente gold antes de excluir más fuentes o atributos.
@@ -16,7 +16,3 @@ Este documento describe el trabajo en curso de la issue #9. La implementación t
 - Detalles y pagos no contienen fecha propia de actualización. Se tratan como actualizaciones por llave completa: una línea o pago ausente de un lote posterior se conserva. Una eliminación requiere una señal explícita; no se interpreta la ausencia como borrado. La coherencia de esta regla con la semántica de los arreglos del lote 2 debe confirmarse con el docente o con quien provee los datos.
 - La partición se obtiene de la fecha de negocio definida en la configuración; si la tabla no la tiene, usa la fecha de ingesta de bronze. Se rechazan fechas de partición inválidas.
 - Cada tabla se escribe con `overwrite` en `silver/<tabla>/anio=AAAA/mes=MM/`, con un archivo Parquet por partición. Silver se reconstruye completo desde bronze en cada corrida: si el job falla a mitad, algunas tablas pueden quedar con la versión anterior y basta con volver a correrlo. Bronze no se modifica.
-
-## Pendientes antes de desplegar
-
-Falta validar exhaustivamente los tipos y esquemas de las 14 tablas, los tres lotes reales y catálogos; verificar privacidad, duplicados, particiones y reejecución de extremo a extremo;. Las pruebas sintéticas actuales no sustituyen esas verificaciones.

@@ -67,6 +67,7 @@ jobs:
         run: |
           python etl/tests/test_silver_transformaciones.py
           python etl/tests/test_silver_integral.py
+          python etl/tests/test_gold_dimensiones.py
 
   terraform:
     name: Terraform (formato y validación, sin AWS)

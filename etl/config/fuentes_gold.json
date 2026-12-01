@@ -1,0 +1,3 @@
+{
+  "tablas_silver": ["factura", "detalle_factura", "pago_factura", "cliente", "tienda", "horario_tienda", "zona_comercial", "producto", "categoria", "marca", "canal_venta", "medio_pago", "festivos_colombia", "metas_venta"]
+}

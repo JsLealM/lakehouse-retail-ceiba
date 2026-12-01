@@ -55,7 +55,7 @@ Región: `us-east-2` (Ohio). Sin VPC.
 | Bucket de artefactos | `ceiba-artifacts-<id_cuenta>` con `scripts/` (jobs, Lambdas y configuración en `scripts/config/`) y `athena-results/` |
 | Bases del Glue Data Catalog | `ceiba_landing`, `ceiba_bronze`, `ceiba_silver`, `ceiba_gold` |
 | Ruta landing | `landing/fuente=<fuente>/fecha_ingesta=AAAA-MM-DD/<archivo>`. `<fuente>` = `neon_<tabla>` (job_extract_neon) o `<lote>_<archivo>` en minúscula sin extensión (ingest_drive), p. ej. `fuente=lote_01_facturas`, `fuente=catalogos_metas_venta`: una fuente por archivo = una tabla en el crawler |
-| Ruta bronze | `bronze/<tabla>/fuente=<fuente>/lote=<lote>/` (Parquet) |
+| Ruta bronze | `bronze/<tabla>/fuente=<fuente>/lote=<lote>/` (Parquet). Una fuente = un mismo esquema: si dos lotes traen el mismo archivo con columnas distintas, la fuente cambia de nombre (p. ej. `clientes` en lote_01 y `clientes_json` en lote_02); el crawler crea la tabla `fuente_<fuente>` con partición `lote` |
 | Ruta silver y gold | `silver/<tabla>/anio=AAAA/mes=MM/` y `gold/<tabla>/anio=AAAA/mes=MM/` (Parquet) |
 | Valores de `lote` | `full` (carga inicial desde Neon), `lote_01`, `lote_02`, `lote_03`, `catalogos` |
 | Secretos | `ceiba/neon-oltp` y `ceiba/neon-dw`, JSON con `host`, `port`, `dbname`, `username`, `password`. `ceiba/neon-dw` trae además `username_lectura` (`api_lectura`) y `password_lectura`: la API usa esos (solo SELECT), `job_load_serving` usa `username` |

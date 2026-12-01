@@ -8,9 +8,8 @@
 -- Nombres de tablas que crea el crawler:
 --   landing: fuente_<fuente>                 (partición fecha_ingesta)
 --   bronze:  fuente_<fuente>                 (partición lote)
---   OJO: bronze/cliente/fuente=clientes trae lote_01 (CSV, snake_case) y lote_02
---   (JSON, camelCase) con columnas distintas, y el crawler los separa en dos tablas
---   sin partición: lote_lote_01 y lote_lote_02.
+--   Los clientes de lote_01 (CSV, snake_case) y lote_02 (JSON, camelCase) tienen columnas
+--   distintas, por eso van en fuentes distintas: fuente_clientes y fuente_clientes_json.
 --   OJO 2: en landing, cada catálogo tiene el .xlsx original junto a su .csv. La exclusión
 --   del crawler no le aplica a Athena, que lee todos los archivos de la carpeta y tomaría
 --   el .xlsx como texto (filas basura). Por eso los catálogos se cuentan solo sobre el .csv.
@@ -90,7 +89,7 @@ WITH conteos AS (
     UNION ALL
     SELECT 'lote_01_clientes' AS fuente, 'lote_01' AS lote,
            (SELECT count(*) FROM ceiba_landing.fuente_lote_01_clientes) AS filas_landing,
-           (SELECT count(*) FROM ceiba_bronze.lote_lote_01) AS filas_bronze
+           (SELECT count(*) FROM ceiba_bronze.fuente_clientes WHERE lote = 'lote_01') AS filas_bronze
     UNION ALL
     SELECT 'lote_02_ventas' AS fuente, 'lote_02' AS lote,
            (SELECT count(*) FROM ceiba_landing.fuente_lote_02_ventas) AS filas_landing,
@@ -98,7 +97,7 @@ WITH conteos AS (
     UNION ALL
     SELECT 'lote_02_clientes' AS fuente, 'lote_02' AS lote,
            (SELECT count(*) FROM ceiba_landing.fuente_lote_02_clientes) AS filas_landing,
-           (SELECT count(*) FROM ceiba_bronze.lote_lote_02) AS filas_bronze
+           (SELECT count(*) FROM ceiba_bronze.fuente_clientes_json WHERE lote = 'lote_02') AS filas_bronze
     UNION ALL
     SELECT 'catalogos_divipola_geografia' AS fuente, 'catalogos' AS lote,
            (SELECT count(*) FROM ceiba_landing.fuente_catalogos_divipola_geografia WHERE "$path" LIKE '%.csv') AS filas_landing,

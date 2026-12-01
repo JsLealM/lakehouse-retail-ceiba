@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="Ceiba · Lakehouse retail en AWS">
+<defs><linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#052E2B"/><stop offset="1" stop-color="#0F3D33"/></linearGradient></defs>
+<rect width="1280" height="300" rx="20" fill="url(#fondo)"/>
+<text x="64" y="92" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="3" fill="#6EE7B7">PROYECTO FINAL · FCPD</text>
+<text x="64" y="150" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="52" font-weight="800" fill="#FFFFFF">Ceiba · Lakehouse retail</text>
+<text x="64" y="192" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" fill="#CCFBF1">Del dato transaccional al tablero de KPIs, en AWS</text>
+<text x="64" y="244" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="14" fill="#99F6E4">Terraform · S3 · Glue (PySpark) · Athena · Step Functions · Lambda · Neon · Next.js</text>
+<rect x="930" y="70" width="280" height="38" rx="9" fill="#FDE68A" stroke="#B45309" stroke-width="1.5"/>
+<text x="1070" y="95" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="700" fill="#B45309">gold</text>
+<rect x="930" y="116" width="280" height="38" rx="9" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+<text x="1070" y="141" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="700" fill="#475569">silver</text>
+<rect x="930" y="162" width="280" height="38" rx="9" fill="#FED7AA" stroke="#9A3412" stroke-width="1.5"/>
+<text x="1070" y="187" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="700" fill="#9A3412">bronze</text>
+<rect x="930" y="208" width="280" height="38" rx="9" fill="#D9F99D" stroke="#3F6212" stroke-width="1.5"/>
+<text x="1070" y="233" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="700" fill="#3F6212">landing</text>
+<text x="1070" y="270" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" fill="#99F6E4">arquitectura medallón en Amazon S3</text>
+</svg>

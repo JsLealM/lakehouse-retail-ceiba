@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960" role="img" aria-label="Arquitectura del Lakehouse retail Ceiba en AWS">
+<defs><marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+<rect width="1600" height="960" fill="#FFFFFF"/>
+<text x="40" y="44" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="26" font-weight="800" fill="#0F172A">Arquitectura · Lakehouse retail Ceiba en AWS</text>
+<text x="40" y="68" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#475569">Carga por lotes a demanda (arriba) y consulta del tablero en tiempo real (abajo) · región us-east-2 · sin VPC</text>
+<rect x="20" y="88" width="1560" height="430" rx="16" fill="#FAF5FF" stroke="#6D28D9" stroke-width="1.5"/>
+<text x="40" y="116" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#6D28D9">Carga por lotes · a demanda</text>
+<g>
+<rect x="540" y="98" width="320" height="76" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="540" y="98" width="6" height="76" rx="3" fill="#DB2777"/>
+<text x="558" y="120" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#DB2777">AWS STEP FUNCTIONS</text>
+<text x="558" y="142" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">pipeline_retail</text>
+<text x="558" y="162" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">entrada: { "modo": "incremental", "lote": "lote_02" }</text>
+</g>
+<g>
+<rect x="900" y="98" width="260" height="76" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="900" y="98" width="6" height="76" rx="3" fill="#2563EB"/>
+<text x="918" y="120" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#2563EB">AMAZON DYNAMODB</text>
+<text x="918" y="142" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">ceiba-etl-control</text>
+<text x="918" y="162" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">registra cada lote procesado</text>
+</g>
+<path d="M860,136 H900" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-dasharray="6 5"/>
+<path d="M700,174 V190" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-dasharray="6 5"/>
+<path d="M345,190 H1360" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-dasharray="6 5"/>
+<path d="M345,190 V206" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flecha)"/>
+<path d="M815,190 V206" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flecha)"/>
+<path d="M1360,190 V206" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#flecha)"/>
+<g>
+<rect x="40" y="230" width="175" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="40" y="230" width="6" height="86" rx="3" fill="#2563EB"/>
+<text x="58" y="252" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#2563EB">POSTGRESQL · NEON</text>
+<text x="58" y="274" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Neon OLTP</text>
+<text x="58" y="294" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">esquema retail</text>
+<text x="58" y="310" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">carga inicial (full)</text>
+</g>
+<g>
+<rect x="40" y="380" width="175" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="40" y="380" width="6" height="86" rx="3" fill="#475569"/>
+<text x="58" y="402" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#475569">GOOGLE DRIVE</text>
+<text x="58" y="424" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Lotes y catálogos</text>
+<text x="58" y="444" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">lote_01 CSV · lote_02 JSONL</text>
+<text x="58" y="460" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">lote_03 CSV regional · xlsx</text>
+</g>
+<g>
+<rect x="255" y="230" width="180" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="255" y="230" width="6" height="86" rx="3" fill="#7C3AED"/>
+<text x="273" y="252" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#7C3AED">AWS GLUE · PYSPARK</text>
+<text x="273" y="274" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">job_extract_neon</text>
+<text x="273" y="294" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">lectura JDBC paralela</text>
+<text x="273" y="310" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">se ejecuta una sola vez</text>
+</g>
+<g>
+<rect x="255" y="380" width="180" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="255" y="380" width="6" height="86" rx="3" fill="#EA580C"/>
+<text x="273" y="402" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#EA580C">AWS LAMBDA</text>
+<text x="273" y="424" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">ingest_drive</text>
+<text x="273" y="444" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">+ xlsx_to_csv</text>
+<text x="273" y="460" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">deja los archivos intactos</text>
+</g>
+<path d="M215,273 H255" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<text x="235" y="264" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#B91C1C">TLS</text>
+<path d="M215,423 H255" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<text x="235" y="414" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#B91C1C">HTTPS</text>
+<rect x="462" y="206" width="690" height="292" rx="16" fill="#FFFFFF" stroke="#4D7C0F" stroke-width="1.5"/>
+<text x="482" y="234" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#4D7C0F">Amazon S3 · Lakehouse (Parquet)</text>
+<rect x="482" y="280" width="146" height="84" rx="10" fill="#F7FEE7" stroke="#4D7C0F" stroke-width="1.4"/>
+<text x="555.0" y="310" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">landing</text>
+<text x="555.0" y="332" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">dato crudo</text>
+<text x="555.0" y="348" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">tal como llega</text>
+<rect x="650" y="280" width="146" height="84" rx="10" fill="#F7FEE7" stroke="#4D7C0F" stroke-width="1.4"/>
+<text x="723.0" y="310" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">bronze</text>
+<text x="723.0" y="332" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">copia fiel</text>
+<text x="723.0" y="348" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">+ 5 columnas de control</text>
+<rect x="818" y="280" width="146" height="84" rx="10" fill="#F7FEE7" stroke="#4D7C0F" stroke-width="1.4"/>
+<text x="891.0" y="310" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">silver</text>
+<text x="891.0" y="332" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">limpio, tipado</text>
+<text x="891.0" y="348" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">y deduplicado</text>
+<rect x="986" y="280" width="146" height="84" rx="10" fill="#F7FEE7" stroke="#4D7C0F" stroke-width="1.4"/>
+<text x="1059.0" y="310" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">gold</text>
+<text x="1059.0" y="332" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">modelo estrella</text>
+<text x="1059.0" y="348" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">+ agregados</text>
+<path d="M628,322 H650" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<rect x="576.5" y="248" width="125.0" height="22" rx="11" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="639.0" y="263" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="600" fill="#7C3AED">job_load_bronze</text>
+<path d="M796,322 H818" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<rect x="727.0" y="248" width="160.0" height="22" rx="11" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="807.0" y="263" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="600" fill="#7C3AED">job_transform_silver</text>
+<path d="M964,322 H986" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<rect x="902.0" y="248" width="146.0" height="22" rx="11" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="975.0" y="263" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="600" fill="#7C3AED">job_transform_gold</text>
+<path d="M435,273 H458 V310 H482" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<path d="M435,423 H458 V334 H482" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<rect x="482" y="404" width="650" height="74" rx="10" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.2"/>
+<text x="500" y="428" text-anchor="start" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#7C3AED">AWS GLUE DATA CATALOG  ·  AMAZON ATHENA</text>
+<text x="500" y="450" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#0F172A">4 bases (ceiba_landing … ceiba_gold) · 1 crawler por capa</text>
+<text x="500" y="468" text-anchor="start" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#475569">consultas SQL sobre S3 · workgroup con tope de 1 GB escaneado por consulta</text>
+<path d="M555,364 V404" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 5"/>
+<path d="M723,364 V404" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 5"/>
+<path d="M891,364 V404" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 5"/>
+<path d="M1059,364 V404" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 5"/>
+<g>
+<rect x="1178" y="280" width="175" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="1178" y="280" width="6" height="86" rx="3" fill="#7C3AED"/>
+<text x="1196" y="302" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#7C3AED">AWS GLUE · PYSPARK</text>
+<text x="1196" y="324" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">job_load_serving</text>
+<text x="1196" y="344" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">gold → Neon dw</text>
+<text x="1196" y="360" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">carga idempotente</text>
+</g>
+<g>
+<rect x="1380" y="280" width="180" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="1380" y="280" width="6" height="86" rx="3" fill="#2563EB"/>
+<text x="1398" y="302" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#2563EB">POSTGRESQL · NEON</text>
+<text x="1398" y="324" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Neon dw</text>
+<text x="1398" y="344" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">dimensiones, hechos</text>
+<text x="1398" y="360" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">y agregados para la API</text>
+</g>
+<path d="M1132,322 H1178" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<path d="M1353,322 H1380" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<text x="1366" y="311" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10" font-weight="600" fill="#B91C1C">TLS</text>
+<rect x="20" y="540" width="1560" height="262" rx="16" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="40" y="568" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#0F766E">Consulta · en tiempo real</text>
+<g>
+<rect x="40" y="600" width="190" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="40" y="600" width="6" height="86" rx="3" fill="#0F172A"/>
+<text x="58" y="622" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#0F172A">USUARIOS</text>
+<text x="58" y="644" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Gerentes y tiendas</text>
+<text x="58" y="664" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">gerente general, de zona</text>
+<text x="58" y="680" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">y administrador de tienda</text>
+</g>
+<g>
+<rect x="275" y="600" width="210" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="275" y="600" width="6" height="86" rx="3" fill="#0F172A"/>
+<text x="293" y="622" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#0F172A">NEXT.JS · VERCEL</text>
+<text x="293" y="644" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Tablero web</text>
+<text x="293" y="664" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">8 preguntas de negocio</text>
+<text x="293" y="680" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">filtros por periodo y zona</text>
+</g>
+<g>
+<rect x="530" y="600" width="210" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="530" y="600" width="6" height="86" rx="3" fill="#DB2777"/>
+<text x="548" y="622" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#DB2777">AMAZON API GATEWAY</text>
+<text x="548" y="644" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">HTTP API ceiba-api</text>
+<text x="548" y="664" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">GET /kpis/&lt;ruta&gt;</text>
+<text x="548" y="680" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">CORS solo para el tablero</text>
+</g>
+<g>
+<rect x="785" y="600" width="220" height="86" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="785" y="600" width="6" height="86" rx="3" fill="#EA580C"/>
+<text x="803" y="622" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#EA580C">AWS LAMBDA · PYTHON</text>
+<text x="803" y="644" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">ceiba-api-kpis</text>
+<text x="803" y="664" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">valida parámetros</text>
+<text x="803" y="680" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">consultas parametrizadas</text>
+</g>
+<g>
+<rect x="785" y="716" width="220" height="62" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<rect x="785" y="716" width="6" height="62" rx="3" fill="#DC2626"/>
+<text x="803" y="738" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.6" fill="#DC2626">AWS SECRETS MANAGER</text>
+<text x="803" y="760" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">ceiba/neon-dw</text>
+<text x="803" y="780" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569"></text>
+</g>
+<path d="M230,643 H275" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<path d="M485,643 H530" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<text x="507" y="632" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10" font-weight="600" fill="#B91C1C">HTTPS</text>
+<path d="M740,643 H785" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<path d="M895,686 V716" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<path d="M1005,643 H1470 V366" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#flecha)"/>
+<text x="1230" y="632" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#B91C1C">TLS · usuario de solo lectura (api_lectura)</text>
+<rect x="20" y="822" width="1560" height="118" rx="16" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="40" y="850" text-anchor="start" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#475569">TRANSVERSAL</text>
+<rect x="40" y="864" width="292" height="58" rx="10" fill="#FFFFFF" stroke="#5B21B6" stroke-width="1.2"/>
+<text x="54" y="887" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#5B21B6">Terraform</text>
+<text x="54" y="908" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">8 módulos · apply y destroy</text>
+<rect x="347" y="864" width="292" height="58" rx="10" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.2"/>
+<text x="361" y="887" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#DC2626">IAM</text>
+<text x="361" y="908" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">un rol por servicio · mínimo privilegio</text>
+<rect x="654" y="864" width="292" height="58" rx="10" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.2"/>
+<text x="668" y="887" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#DC2626">Secrets Manager</text>
+<text x="668" y="908" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">credenciales fuera del código</text>
+<rect x="961" y="864" width="292" height="58" rx="10" fill="#FFFFFF" stroke="#B45309" stroke-width="1.2"/>
+<text x="975" y="887" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#B45309">CloudWatch · SNS · Budgets</text>
+<text x="975" y="908" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">logs, alertas por correo y tope de gasto</text>
+<rect x="1268" y="864" width="292" height="58" rx="10" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.2"/>
+<text x="1282" y="887" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#0F172A">GitHub Actions</text>
+<text x="1282" y="908" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">CI en cada Pull Request</text>
+</svg>

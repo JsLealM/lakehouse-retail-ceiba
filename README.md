@@ -1,169 +1,376 @@
-# Lakehouse retail en AWS · Ceiba
+<p align="center">
+  <img src="docs/img/banner.svg" alt="Ceiba · Lakehouse retail en AWS" width="100%">
+</p>
 
-Proyecto final de Fundamentos de Computación Paralela y Distribuida (FCPD).
+<p align="center">
+  <a href="https://github.com/JsLealM/lakehouse-retail-ceiba/actions/workflows/ci.yml"><img src="https://github.com/JsLealM/lakehouse-retail-ceiba/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Terraform-1.10%2B-7B42BC?logo=terraform&logoColor=white" alt="Terraform">
+  <img src="https://img.shields.io/badge/AWS-us--east--2-232F3E?logo=amazonwebservices&logoColor=white" alt="AWS us-east-2">
+  <img src="https://img.shields.io/badge/AWS%20Glue-5.0%20%C2%B7%20Spark%203.5-8C4FFF" alt="AWS Glue 5.0">
+  <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" alt="Next.js">
+</p>
 
-Plataforma de datos de punta a punta para **Ceiba**, una cadena ficticia de 150 tiendas en Colombia: de una base transaccional en Neon y tres lotes incrementales a un **Lakehouse en S3** (landing → bronze → silver → gold) procesado con **AWS Glue (PySpark)**, modelado en estrella, servido desde Neon mediante **API Gateway + Lambda** y visualizado en un **tablero web público**. Todo se orquesta con **Step Functions** y se crea y destruye con **Terraform**.
+<p align="center">
+  <a href="https://frontend-gold-iota-64.vercel.app"><b>Tablero en vivo</b></a> ·
+  <a href="#arquitectura">Arquitectura</a> ·
+  <a href="#modelo-de-datos">Modelo de datos</a> ·
+  <a href="#despliegue">Despliegue</a> ·
+  <a href="CONTRIBUTING.md">Cómo contribuir</a>
+</p>
 
-## Integrantes
+---
 
-| Integrante | Rol |
+**Ceiba** es una cadena ficticia de **150 tiendas en Colombia**. Este proyecto construye su plataforma de datos de punta a punta: toma las ventas de una base transaccional (Neon PostgreSQL) y de tres lotes de archivos con formatos distintos, las procesa en un **Lakehouse sobre Amazon S3** con **AWS Glue (PySpark)**, las modela en **estrella** y las sirve a un **tablero web** que responde ocho preguntas de negocio para gerentes y administradores de tienda.
+
+Toda la infraestructura se crea y se destruye con **Terraform**, y el pipeline se orquesta con **AWS Step Functions**.
+
+> Proyecto final de **Fundamentos de Computación Paralela y Distribuida (FCPD)**.
+
+## Tabla de contenido
+
+- [En cifras](#en-cifras)
+- [Arquitectura](#arquitectura)
+- [Capas del Lakehouse](#capas-del-lakehouse)
+- [Pipeline de datos](#pipeline-de-datos)
+- [Modelo de datos](#modelo-de-datos)
+- [Tablero y API](#tablero-y-api)
+- [Calidad de datos](#calidad-de-datos)
+- [Infraestructura como código](#infraestructura-como-código)
+- [Seguridad](#seguridad)
+- [Costos](#costos)
+- [Integración continua](#integración-continua)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Despliegue](#despliegue)
+- [Estado del proyecto](#estado-del-proyecto)
+- [Equipo](#equipo)
+
+## En cifras
+
+| | |
 |---|---|
-| Johan Leal | Infraestructura y orquestación (Terraform, AWS, Step Functions) |
-| Jhayder Florez | Ingeniería de datos (Glue, PySpark, modelo estrella) |
-| Andres Benitez | Serving, API y tablero (Neon dw, Lambda, frontend) |
+| **Volumen** | 648 246 facturas, 2,36 M líneas de detalle y 673 044 pagos en la carga inicial, más 3 lotes incrementales |
+| **Fuentes** | Neon PostgreSQL (OLTP), CSV con offset horario, JSON Lines anidado, CSV regional en Latin-1 y catálogos en Excel |
+| **Procesamiento** | 5 jobs de AWS Glue (PySpark) sobre una arquitectura medallón: landing → bronze → silver → gold |
+| **Consulta** | Glue Data Catalog, un crawler por capa y Amazon Athena con tope de 1 GB por consulta |
+| **Serving** | Modelo estrella en Neon `dw` → API Gateway (HTTP API) + Lambda → tablero Next.js en Vercel |
+| **Infraestructura** | 8 módulos de Terraform, sin VPC ni NAT, región `us-east-2` |
+| **Presupuesto** | Meta de 20 USD en total, con alertas de AWS Budgets a 10 y 20 USD |
 
-## Estructura
+## Arquitectura
+
+<p align="center">
+  <img src="docs/img/arquitectura.svg" alt="Arquitectura del Lakehouse retail Ceiba" width="100%">
+</p>
+
+El sistema tiene dos caminos:
+
+- **Carga por lotes (a demanda).** Step Functions recibe `{"modo": "full" | "incremental", "lote": "lote_02"}`, lleva los datos de las fuentes a landing y los hace pasar por cada capa hasta cargar el modelo estrella en Neon `dw`. DynamoDB registra qué lotes ya se procesaron.
+- **Consulta (en tiempo real).** Cada vez que alguien abre el tablero, el navegador llama a la API; la Lambda consulta Neon `dw` con un usuario de **solo lectura** y devuelve JSON. El navegador nunca ve credenciales.
+
+| Decisión | Motivo |
+|---|---|
+| **Sin VPC ni NAT Gateway** | Glue y Lambda llegan a Neon por internet con TLS (`sslmode=require`). Un NAT costaría unos 32 USD al mes, más que todo el proyecto. |
+| **Parquet en todas las capas** | Formato columnar y comprimido: Athena y Spark leen solo las columnas que necesitan, lo que reduce tiempo y costo. |
+| **Neon como capa de serving** | El tablero necesita respuestas en milisegundos; consultar Athena en cada clic sería lento y cobraría por dato leído. |
+| **Configuración fuera del código** | Las fuentes de bronze y las reglas de silver están en JSON (`etl/config/`) que Terraform sube a S3; los jobs los reciben con `--config`. |
+| **Glue con 2 workers G.1X** | Suficiente para el volumen (unos 2,4 M de filas en la tabla más grande) con el menor costo por corrida. |
+
+## Capas del Lakehouse
+
+| Capa | Ruta en S3 | Contenido | Escribe |
+|---|---|---|---|
+| **landing** | `landing/fuente=<fuente>/fecha_ingesta=AAAA-MM-DD/` | Dato crudo, tal como llega (CSV, JSONL, Parquet de Neon) | `job_extract_neon`, Lambda `ceiba-ingest-drive` |
+| **bronze** | `bronze/<tabla>/fuente=<fuente>/lote=<lote>/` | Copia fiel en Parquet + 5 columnas de control (`_origen`, `_fuente`, `_lote`, `_fecha_ingesta`, `_hash_registro`) | `job_load_bronze` |
+| **silver** | `silver/<tabla>/anio=AAAA/mes=MM/` | Datos limpios: nombres unificados, tipos, fechas en hora de Colombia, duplicados resueltos y clientes anonimizados | `job_transform_silver` |
+| **gold** | `gold/<tabla>/anio=AAAA/mes=MM/` | Modelo estrella y agregados para el tablero | `job_transform_gold` |
+
+Cada capa tiene su base en el Glue Data Catalog (`ceiba_landing`, `ceiba_bronze`, `ceiba_silver`, `ceiba_gold`) y su crawler, así que todo se puede consultar con SQL en Athena.
+
+## Pipeline de datos
+
+Diseño del flujo `pipeline_retail` en Step Functions:
+
+```mermaid
+flowchart LR
+    A([Inicio]) --> B[Leer control<br/>DynamoDB]
+    B --> C{¿modo full?}
+    C -- sí --> D[job_extract_neon]
+    C -- no --> E[ingest_drive<br/>+ xlsx_to_csv]
+    D --> F[Crawler landing]
+    E --> F
+    F --> G[job_load_bronze]
+    G --> H[job_transform_silver]
+    H --> I[job_transform_gold]
+    I --> J[job_load_serving]
+    J --> K[Registrar lote<br/>DynamoDB]
+    K --> L([Éxito])
+    G & H & I & J -. error .-> X[Reintentos ×2<br/>→ alerta SNS → Fail]
+```
+
+| Paso | Qué hace |
+|---|---|
+| `job_extract_neon` | Lee las 14 tablas de Neon por JDBC en paralelo (8 particiones) y las escribe en landing. Solo se ejecuta en la carga inicial. |
+| `ceiba-ingest-drive` | Descarga el `.zip` del lote desde Google Drive y deja cada archivo intacto en landing. No vuelve a cargar un lote que ya está. |
+| `ceiba-xlsx-to-csv` | Convierte los catálogos de Excel a CSV para que Spark y los crawlers los lean. |
+| `job_load_bronze` | Lee cada fuente del lote según `fuentes_bronze.json`, agrega las columnas de control y valida que landing y bronze tengan las mismas filas. |
+| `job_transform_silver` | Reconstruye silver con todos los lotes completos de bronze aplicando las reglas de `reglas_silver.json`. Reejecutarlo da el mismo resultado. |
+| `job_transform_gold` | Construye dimensiones, hechos y agregados. |
+| `job_load_serving` | Carga gold en Neon `dw`. |
+
+Todos los jobs siguen el mismo estilo: funciones con nombre de verbo + objeto, un log al inicio y al final de cada función, `logger.error` + `raise` ante un error (Glue marca el job como fallido) y parámetros recibidos con `getResolvedOptions`, sin valores fijos en el código.
+
+## Modelo de datos
+
+El modelo estrella vive completo en gold (S3) y se publica en Neon `dw` para el tablero. DDL: [`sql/dw/01_esquema_dw.sql`](sql/dw/01_esquema_dw.sql).
+
+```mermaid
+erDiagram
+    dim_fecha ||--o{ agg_ventas_dia : fecha_sk
+    dim_tienda ||--o{ agg_ventas_dia : tienda_sk
+    dim_canal ||--o{ agg_ventas_dia : canal_sk
+    dim_fecha ||--o{ agg_pagos_dia : fecha_sk
+    dim_tienda ||--o{ agg_pagos_dia : tienda_sk
+    dim_medio_pago ||--o{ agg_pagos_dia : medio_pago_sk
+    dim_tienda ||--o{ agg_ventas_hora : tienda_sk
+    dim_hora ||--o{ agg_ventas_hora : hora_sk
+    dim_tienda ||--o{ fact_metas : tienda_sk
+    dim_tienda ||--o{ dim_tienda_horario : tienda_sk
+
+    dim_fecha {
+        int fecha_sk PK "AAAAMMDD"
+        date fecha
+        smallint anio
+        smallint mes
+        smallint dia_semana
+        boolean es_festivo
+        text nombre_festivo
+    }
+    dim_hora {
+        smallint hora_sk PK "0 a 23"
+        text franja
+    }
+    dim_tienda {
+        int tienda_sk PK
+        text cod_tienda
+        text formato
+        text nombre_zona
+        char cod_municipio_dane "5 digitos"
+        text departamento
+        numeric area_venta_m2
+    }
+    dim_tienda_horario {
+        int tienda_sk FK
+        smallint dia_semana
+        date vigente_desde
+        time hora_apertura
+        time hora_cierre
+    }
+    dim_canal {
+        smallint canal_sk PK
+        text cod_canal
+        text nombre
+    }
+    dim_medio_pago {
+        smallint medio_pago_sk PK
+        text cod_medio_pago
+        text nombre
+    }
+    agg_ventas_dia {
+        int fecha_sk FK
+        int tienda_sk FK
+        smallint canal_sk FK
+        int num_facturas
+        numeric unidades
+        numeric venta_neta
+        numeric venta_total
+    }
+    agg_ventas_hora {
+        smallint anio
+        smallint mes
+        int tienda_sk FK
+        smallint hora_sk FK
+        boolean es_festivo
+        numeric venta_neta
+    }
+    agg_pagos_dia {
+        int fecha_sk FK
+        int tienda_sk FK
+        smallint medio_pago_sk FK
+        int num_pagos
+        numeric valor
+    }
+    fact_metas {
+        int tienda_sk FK
+        smallint anio
+        smallint mes
+        numeric meta_venta
+    }
+```
+
+- **Llaves sustitutas** (`_sk`) en todas las dimensiones; la llave natural se conserva (`cod_tienda`, `sku`…).
+- **Agregados** por día, hora y medio de pago, para que el tablero no recorra millones de filas y el modelo quepa en el plan gratuito de Neon.
+- **Fechas en hora de Colombia**, en columnas sin zona horaria: Colombia no tiene horario de verano.
+
+## Tablero y API
+
+<p align="center">
+  <img src="docs/img/tablero.png" alt="Tablero de ventas Ceiba" width="100%">
+</p>
+
+El [tablero](https://frontend-gold-iota-64.vercel.app) tiene tres vistas (gerente general, gerente de zona y administrador de tienda) y filtros por periodo, zona, departamento, formato de tienda y canal. Cada bloque responde una pregunta de negocio y se alimenta de un endpoint:
+
+| # | Pregunta | Endpoint |
+|---|---|---|
+| P1 | ¿Cuánto vendemos y cuál es el ticket promedio? | `GET /kpis/resumen` |
+| P2 | ¿Qué tienda vende más (total y por m²)? | `GET /kpis/ranking` |
+| P3 | ¿Dónde se vende más? | `GET /kpis/mapa` |
+| P4 | ¿Qué tiendas están abiertas ahora? | `GET /kpis/tiendas-abiertas` |
+| P5 | ¿Por qué canal y con qué medio de pago se vende? | `GET /kpis/canales-pagos` |
+| P6 | ¿A qué hora y qué día se vende más? | `GET /kpis/dia-hora` |
+| P7 | ¿Se cumple la meta de venta? | `GET /kpis/metas` |
+| P8 | ¿Qué productos y marcas se venden más? | `GET /kpis/productos` |
+
+La API es un **HTTP API de API Gateway** con una Lambda en Python (`ceiba-api-kpis`) que valida cada parámetro y usa **consultas parametrizadas**, así que lo que escribe el usuario nunca se ejecuta como SQL. Tiene CORS limitado al dominio del tablero y un límite de 20 peticiones por segundo. Detalle en [`api/README.md`](api/README.md); diseño de las preguntas en [`docs/diseno/preguntas_negocio.md`](docs/diseno/preguntas_negocio.md).
+
+## Calidad de datos
+
+Las reglas completas están en [`docs/reglas_calidad.md`](docs/reglas_calidad.md). Las principales:
+
+| Problema en las fuentes | Cómo se resuelve |
+|---|---|
+| Facturas duplicadas y versiones de la misma factura en varios lotes | Una versión por llave (`cod_tienda + prefijo + numero`): gana la de `updated_at` más reciente; en empate, la del lote posterior |
+| Columnas con nombres distintos por lote (camelCase, MAYÚSCULAS) | Normalización a snake_case y alias por fuente en `reglas_silver.json` |
+| Fechas en UTC, con offset `-05` o sin zona (`dd/mm/yyyy`) | Todo se convierte a hora de Colombia |
+| Coma decimal y codificación Latin-1 (lote 3) | Conversión explícita a `decimal`; un valor inválido detiene el job |
+| Códigos DANE sin cero inicial | `lpad` a 5 dígitos y validación contra el catálogo DIVIPOLA (`valido`, `ausente`, `formato_invalido`, `no_encontrado`) |
+| Documento del cliente en claro | Se reemplaza por `cliente_hash` (SHA-256 de tipo y número) y se eliminan las columnas originales |
+| Dos festivos el mismo día | La llave de festivos es `fecha + nombre`; gold los agrupa por fecha para no duplicar ventas |
+
+Cada carga se valida con conteos en Athena ([`sql/athena_conteos.sql`](sql/athena_conteos.sql)): landing y bronze coinciden en las **23 fuentes**.
+
+<details>
+<summary><b>Ver conteos de landing y bronze en Athena</b></summary>
+<br>
+<img src="docs/evidencias/avance1/39-athena-conteos.png" alt="Conteos de landing y bronze en Athena" width="100%">
+</details>
+
+## Infraestructura como código
+
+Todo se crea con Terraform desde [`infra/`](infra/), con el estado remoto en S3 (`infra/bootstrap/` crea ese bucket).
+
+| Módulo | Qué crea |
+|---|---|
+| `security` | Roles IAM por servicio (Glue, Lambdas, Step Functions), usuarios del equipo y secretos `ceiba/neon-oltp` y `ceiba/neon-dw` |
+| `storage` | Buckets de datos y de artefactos: cifrado, bloqueo de acceso público y expiración de resultados de Athena a los 7 días |
+| `catalog` | 4 bases del Glue Data Catalog, 4 crawlers y el workgroup de Athena con tope de 1 GB |
+| `ingestion` | Lambdas `ceiba-ingest-drive` y `ceiba-xlsx-to-csv` |
+| `etl` | Los 5 jobs de Glue, sus scripts y configuraciones en S3, y la conexión JDBC a Neon |
+| `orchestration` | Step Functions `pipeline_retail` y la tabla DynamoDB `ceiba-etl-control` (en desarrollo) |
+| `api` | HTTP API, Lambda `ceiba-api-kpis` y su capa con `psycopg` |
+| `observability` | Tema SNS de alertas, presupuestos de 10 y 20 USD y logs de CloudWatch |
+
+Los scripts de los jobs y las configuraciones JSON se suben a S3 como `aws_s3_object` con `etag`: si el archivo cambia, el siguiente `apply` sube la versión nueva.
+
+## Seguridad
+
+- **Ninguna credencial en el repositorio:** las contraseñas de Neon están en AWS Secrets Manager; en local se usan archivos fuera del repo.
+- **Mínimo privilegio:** cada servicio tiene su propio rol con permisos solo sobre los recursos `ceiba-*` que usa; la API se conecta con un usuario de base de datos que solo puede hacer `SELECT`.
+- **Cifrado en tránsito y en reposo:** TLS hacia Neon (`sslmode=require`) y buckets cifrados con bloqueo de acceso público.
+- **Datos personales:** el documento del cliente se reemplaza por un hash en silver; nombres, correo y celular no pasan a silver.
+- **Rama `main` protegida:** solo se cambia por Pull Request y con el CI en verde.
+
+## Costos
+
+Glue cobra 0,44 USD por DPU-hora. Con 2 workers G.1X:
+
+| Corrida | Duración | Costo aproximado |
+|---|---|---|
+| `job_extract_neon` (carga full desde Neon) | 133 s | 0,033 USD |
+| `job_load_bronze` (carga full) | 110 s | 0,027 USD |
+| `job_load_bronze` (un lote) | 75 a 110 s | 0,02 a 0,03 USD |
+| Crawler (mínimo facturable de 10 min) | — | ≈ 0,07 USD |
+| Conteos de landing y bronze en Athena (≈ 64 MB) | — | < 0,001 USD |
+
+Detalle en [`docs/evidencias/avance1/costos_carga_full.md`](docs/evidencias/avance1/costos_carga_full.md). Para no gastar sin control: sin VPC ni NAT, timeout de 20 minutos y sin reintentos automáticos en los jobs, crawlers sin horario, tope por consulta en Athena y alertas de presupuesto por correo.
+
+## Integración continua
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) revisa cada Pull Request a `main`, sin credenciales y sin acceso a AWS:
+
+| Revisión | Qué valida |
+|---|---|
+| **Python** | `pyflakes` y compilación de `etl/` y `api/`, JSON de configuración válidos y pruebas de la API (`pytest`) |
+| **Silver** | Pruebas de `job_transform_silver` con PySpark 3.5.4 y Python 3.11, las mismas versiones de Glue 5 |
+| **Terraform** | `terraform fmt -check` y `terraform validate` de `infra/` e `infra/bootstrap/` |
+
+Las acciones están fijadas por SHA, el flujo tiene permisos de solo lectura y `main` no acepta cambios si alguna revisión falla. El despliegue es manual: después del merge se revisa el `terraform plan` y se aplica ese mismo plan.
+
+## Estructura del repositorio
 
 ```
-infra/       Terraform: 8 módulos (security, storage, catalog, ingestion, etl, orchestration, api, observability)
-etl/         Jobs de Glue en PySpark y Lambdas de ingesta
-sql/         DDL de Neon dw, usuario de solo lectura y consultas de Athena
-api/         Lambda api_kpis y especificación OpenAPI
-frontend/    Tablero web
-docs/        Reglas de calidad, diagramas y evidencias por avance
+.
+├── .github/workflows/   CI con GitHub Actions
+├── infra/               Terraform: 8 módulos y bootstrap del estado remoto
+├── etl/
+│   ├── jobs/            Jobs de Glue en PySpark
+│   ├── config/          Configuración de los jobs (fuentes de bronze, reglas de silver)
+│   ├── lambdas/         Lambdas de ingesta (Drive → landing, Excel → CSV)
+│   └── tests/           Pruebas de los jobs (corren en el CI)
+├── api/                 Lambda de la API, eventos de ejemplo y pruebas
+├── frontend/            Tablero web (Next.js)
+├── sql/                 DDL de Neon dw y consultas de Athena
+└── docs/                Diseño, reglas de calidad, guía de operación y evidencias
 ```
 
-## Entregas
+## Despliegue
+
+**Requisitos:** Terraform 1.10 o superior, AWS CLI con un perfil de la cuenta, Python 3.12 y acceso a las dos bases de Neon.
+
+```bash
+# 1. Estado remoto (solo la primera vez)
+terraform -chdir=infra/bootstrap init && terraform -chdir=infra/bootstrap apply
+
+# 2. Capa de psycopg para la Lambda de la API
+infra/modules/api/construir_capa.sh
+
+# 3. Infraestructura: revisar el plan y aplicar exactamente ese plan
+cd infra
+terraform init -backend-config=backend.hcl
+terraform plan -out=plan.tfplan
+terraform apply plan.tfplan
+
+# 4. Destruir todo al terminar: primero infra/ y después infra/bootstrap/
+terraform destroy
+```
+
+`terraform.tfvars` y `backend.hcl` no se suben al repositorio. Cómo cargar cada lote, correr los jobs y los crawlers y validar los conteos: [`docs/operacion.md`](docs/operacion.md).
+
+## Estado del proyecto
+
+| Componente | Estado |
+|---|---|
+| Infraestructura base, catálogo, Athena, alertas y presupuestos | ✅ Desplegado |
+| Ingesta a landing (Neon, lotes 1 y 2 y catálogos) | ✅ Cargado y validado |
+| Bronze | ✅ 23 fuentes, conteos iguales a landing |
+| Silver | ✅ Job desplegado y probado |
+| CI y protección de `main` | ✅ Activo |
+| Gold y carga a Neon `dw` | 🔄 En desarrollo |
+| API y tablero | 🔄 Primer endpoint en AWS; tablero con datos de ejemplo |
+| Step Functions y lote 3 | ⏳ Pendiente |
 
 | Hito | Fecha |
 |---|---|
 | Avance 1 | 30 de noviembre de 2026 |
 | Avance 2 | 2 de diciembre de 2026 |
-| Sustentación final | 9 de diciembre de 2026 |
+| Entrega final | 9 de diciembre de 2026 |
 
-El seguimiento de tareas está en el tablero de GitHub Projects del repositorio.
+## Equipo
 
-## Reglas del equipo
-
-- Ninguna credencial en el repositorio: se usan Secrets Manager y variables de entorno locales.
-- Nadie trabaja directo en `main`: cada bloque de trabajo va en su rama y entra por Pull Request.
-- Un Pull Request solo se fusiona con el CI en verde (ver [CI](#ci-github-actions)).
-- Todo `terraform apply` se avisa antes en el chat del grupo.
-- Presupuesto máximo de AWS: 20 USD.
-
-## Ingesta de archivos a landing
-
-El profesor publica los lotes y catálogos en su Drive como un `.zip`. La Lambda `ceiba-ingest-drive` lo descarga, saca los archivos del lote pedido y los deja sin modificar en `landing/fuente=<lote>_<archivo>/fecha_ingesta=AAAA-MM-DD/`. Después, `ceiba-xlsx-to-csv` escribe un `.csv` al lado de cada catálogo Excel. El id del archivo de Drive de cada lote está en `etl/lambdas/ingest_drive/fuentes.json`.
-
-```bash
-aws lambda invoke --function-name ceiba-ingest-drive --cli-binary-format raw-in-base64-out \
-  --payload '{"lote": "lote_01"}' salida.json        # también lote_02, lote_03 y catalogos
-aws lambda invoke --function-name ceiba-xlsx-to-csv --cli-binary-format raw-in-base64-out \
-  --payload '{}' salida.json
-```
-
-Cada lote se carga **una sola vez**: si ya está en landing de otro día, `ceiba-ingest-drive` no lo vuelve a subir y responde `"ya_cargado": true` (otra copia con otra `fecha_ingesta` haría que `job_load_bronze` leyera las dos). Para recargarlo a propósito: `{"lote": "lote_01", "forzar": true}`, y borrar antes la carpeta vieja.
-
-Si el profesor publica el `lote_03` en otro archivo de Drive, se pasa su id sin cambiar el código: `{"lote": "lote_03", "drive_id": "<id>", "carpeta": "<carpeta dentro del zip>"}`.
-
-**Plan B** (si Drive bloquea la descarga): subir cada archivo a la misma ruta con la CLI y luego correr `ceiba-xlsx-to-csv`:
-
-```bash
-aws s3 cp lotes/lote_01/facturas.csv \
-  s3://ceiba-lakehouse-<id_cuenta>/landing/fuente=lote_01_facturas/fecha_ingesta=AAAA-MM-DD/facturas.csv
-```
-
-## Crawlers y conteos en Athena
-
-Los crawlers no tienen horario: se lanzan a demanda (cada corrida cobra mínimo 10 min, ≈0,07 USD) y crean una tabla por fuente en `ceiba_landing` y `ceiba_bronze`.
-
-```bash
-aws glue start-crawler --name ceiba-crawler-landing    # también ceiba-crawler-bronze
-```
-
-`sql/athena_conteos.sql` compara las filas de landing y bronze por fuente y lote (workgroup `ceiba`); las 23 fuentes deben dar `coincide = true`. Tres casos que el archivo explica:
-
-- **Catálogos:** en landing el `.xlsx` original está junto a su `.csv`. El crawler lo excluye, pero Athena lee todos los archivos de la carpeta, así que se cuenta solo el `.csv`.
-- **Festivos:** todas sus columnas son texto y el crawler no detecta el encabezado (columnas `col0`, `col1`, `col2`); el encabezado se descarta en el conteo. Silver lee el CSV directo de S3 y no le afecta.
-- **Clientes en bronze:** los de `lote_01` (CSV, snake_case) y `lote_02` (JSON, camelCase) tienen columnas distintas, así que van en fuentes distintas (`fuente=clientes` y `fuente=clientes_json`) y el crawler crea una tabla para cada una: `fuente_clientes` y `fuente_clientes_json`. Si compartieran carpeta, el crawler no podría juntarlas en una sola tabla.
-
-## API del tablero
-
-`GET <api_url>/kpis/<ruta>`: API Gateway (HTTP API `ceiba-api`) llama a la Lambda `ceiba-api-kpis`, que consulta Neon dw con el usuario de solo lectura. La URL sale con `terraform output api_url`.
-
-```bash
-infra/modules/api/construir_capa.sh      # antes del primer plan y si cambia api/requirements.txt
-curl "$(terraform -chdir=infra output -raw api_url)/kpis/resumen?desde=2025-01-01"
-```
-
-- **CORS:** solo el tablero en Vercel (`origenes_cors` en `infra/variables.tf`) puede leer las respuestas desde el navegador; otra página recibe la respuesta sin `Access-Control-Allow-Origin` y el navegador la bloquea. `curl` no aplica CORS.
-- **Throttling:** 20 peticiones por segundo (ráfagas de 40); el resto recibe `429` sin llegar a la Lambda.
-- **Rutas:** las 8 de `docs/diseno/preguntas_negocio.md` ya existen en API Gateway; las que el handler todavía no implementa responden `404`. Una ruta nueva solo necesita código en `api/handler.py` y un apply.
-
-## CI (GitHub Actions)
-
-`.github/workflows/ci.yml` revisa cada Pull Request a `main` (y `main` después de cada merge). No usa
-credenciales ni toca AWS: solo lee el código. Tiene tres partes que corren en paralelo:
-
-| Parte | Qué revisa |
-|---|---|
-| Python | `pyflakes` y compilación de `etl/` y `api/`, que los JSON de `etl/config/` sean válidos y las pruebas de la API (`pytest api/tests`) |
-| Silver | Las pruebas de `job_transform_silver` con PySpark 3.5.4 y Python 3.11, las mismas versiones de Glue 5 |
-| Terraform | `terraform fmt -check` y `terraform validate` de `infra/` e `infra/bootstrap/`, sin conectarse al estado en S3 |
-
-El despliegue sigue siendo manual: después del merge, quien administra la infraestructura corre `terraform plan`,
-lo revisa y aplica ese mismo plan (`terraform apply <plan>`), y avisa en el grupo.
-
-Correr lo mismo en local antes de subir:
-
-```bash
-python -m pyflakes etl api && python -m pytest -q api/tests
-PYTHONPATH=etl/tests/stubs python etl/tests/test_silver_transformaciones.py   # requiere pyspark==3.5.4 y Java 17
-terraform -chdir=infra fmt -check -recursive
-```
-
-`etl/tests/stubs/awsglue/` es un sustituto vacío de la librería de Glue, que solo existe dentro de Glue:
-permite importar los scripts de los jobs en las pruebas.
-
-## Cómo trabajar
-
-Tareas: [tablero del proyecto](https://github.com/users/JsLealM/projects/1). Al empezar una tarea, moverla a *In Progress*.
-
-### Flujo de una tarea con código
-
-```bash
-git switch main && git pull                          # 1. partir de main actualizado
-git switch -c infra/storage-security                 # 2. rama nueva: <área>/<qué>
-# ... trabajar con commits pequeños ...
-git commit -m "Módulo storage con buckets cifrados y bloqueo público"
-git push -u origin infra/storage-security            # 3. subir la rama
-gh pr create --fill --body "closes #32, closes #33"  # 4. abrir el PR
-# 5. CI en verde + revisión y merge: las tareas se cierran solas
-```
-
-- **Ramas por área:** `infra/...` (Johan), `etl/...` (Jhayder), `api/...` y `front/...` (Andres).
-- **PR pequeños:** de 1 a 3 tareas por PR.
-- **Cerrar varias tareas:** cada número con su palabra clave, `closes #32, closes #33`. Con `closes #32, #33` solo se cierra la #32.
-- **Las tareas se cierran al hacer merge a `main`**, no al abrir el PR.
-- **Terraform se revisa:** los PR de `infra/` los aprueba otra persona antes del merge. En el resto, cada quien puede hacer merge de lo suyo.
-
-### Tareas que pueden ir en un mismo PR
-
-| Quién | Rama sugerida | Cierra |
+| Integrante | Rol | GitHub |
 |---|---|---|
-| Johan | `infra/base` (backend, storage, security) | #31, #32, #33 |
-| Johan | `infra/catalog-observability` | #34, #35 |
-| Johan | `infra/ingestion` | #37 |
-| Johan | `infra/etl-api` | #40, #41 |
-| Johan | `infra/pipeline` (Step Functions con reintentos y errores) | #43, #44 |
-| Jhayder | `etl/extract-bronze` | #6, #7 |
-| Jhayder | `etl/silver` (código y reglas documentadas) | #9, #11 |
-| Jhayder | `etl/gold` | #10, #13 |
-| Jhayder | `etl/incremental-lote3` | #12 |
-| Andres | `front/prototipo` (Next.js, boceto, prototipo) | #16, #17, #18 |
-| Andres | `api/ddl-primer-endpoint` | #19, #20 |
-| Andres | `etl/load-serving` (con Jhayder) | #21 |
-| Andres | `api/endpoints` (endpoints y OpenAPI) | #22, #26 |
-| Andres | `front/tablero-final` | #23, #24, #25 |
+| Johan Leal | Infraestructura y orquestación (Terraform, AWS, Step Functions, CI) | [@JsLealM](https://github.com/JsLealM) |
+| Jhayder Florez | Ingeniería de datos (Glue, PySpark, modelo estrella) | [@jhayderstiven03-collab](https://github.com/jhayderstiven03-collab) |
+| Andres Benitez | Serving, API y tablero (Neon dw, Lambda, frontend) | [@Hades0131](https://github.com/Hades0131) |
 
-### Tareas sin código: se cierran a mano con evidencia
-
-Crear la cuenta, restaurar Neon, correr jobs en AWS, conteos en Athena, ensayos y entregas no generan commits de código. Para cerrarlas:
-
-1. Guardar la captura en `docs/evidencias/<avance>/` y subirla con un commit.
-2. Cerrar la tarea con un comentario que apunte a la evidencia:
-
-```bash
-gh issue close 3 -R JsLealM/lakehouse-retail-ceiba \
-  -c "Dump restaurado: conteos coinciden. Evidencia en docs/evidencias/avance1/neon_conteos.png"
-```
+Flujo de trabajo del equipo (ramas, Pull Requests y evidencias): [CONTRIBUTING.md](CONTRIBUTING.md).

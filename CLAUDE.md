@@ -86,6 +86,9 @@ Región: `us-east-2` (Ohio). Sin VPC.
 8. Si algo implica gastar dinero, borrar recursos o cambiar la arquitectura, pregunta antes.
 9. Jobs de Glue: terminar con `main()`, nunca `sys.exit(main())` ni `sys.exit(0)`. Glue toma cualquier
    `SystemExit` como fallo aunque los datos se hayan escrito (pasó en la #8). `sys.exit(1)` solo ante un error real.
+10. CI (`.github/workflows/ci.yml`): todo PR a `main` debe pasar pyflakes, las pruebas (API y silver) y
+    `terraform fmt`/`validate` antes de fusionar. Antes de subir, corre lo mismo en local (comandos en el README).
+    El CI no tiene credenciales de AWS: el `terraform apply` sigue siendo manual y con el plan revisado.
 
 ## Datos (problemas conocidos)
 

@@ -37,6 +37,7 @@ El seguimiento de tareas está en el tablero de GitHub Projects del repositorio.
 
 - Ninguna credencial en el repositorio: se usan Secrets Manager y variables de entorno locales.
 - Nadie trabaja directo en `main`: cada bloque de trabajo va en su rama y entra por Pull Request.
+- Un Pull Request solo se fusiona con el CI en verde (ver [CI](#ci-github-actions)).
 - Todo `terraform apply` se avisa antes en el chat del grupo.
 - Presupuesto máximo de AWS: 20 USD.
 
@@ -89,6 +90,31 @@ curl "$(terraform -chdir=infra output -raw api_url)/kpis/resumen?desde=2025-01-0
 - **Throttling:** 20 peticiones por segundo (ráfagas de 40); el resto recibe `429` sin llegar a la Lambda.
 - **Rutas:** las 8 de `docs/diseno/preguntas_negocio.md` ya existen en API Gateway; las que el handler todavía no implementa responden `404`. Una ruta nueva solo necesita código en `api/handler.py` y un apply.
 
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml` revisa cada Pull Request a `main` (y `main` después de cada merge). No usa
+credenciales ni toca AWS: solo lee el código. Tiene tres partes que corren en paralelo:
+
+| Parte | Qué revisa |
+|---|---|
+| Python | `pyflakes` y compilación de `etl/` y `api/`, que los JSON de `etl/config/` sean válidos y las pruebas de la API (`pytest api/tests`) |
+| Silver | Las pruebas de `job_transform_silver` con PySpark 3.5.4 y Python 3.11, las mismas versiones de Glue 5 |
+| Terraform | `terraform fmt -check` y `terraform validate` de `infra/` e `infra/bootstrap/`, sin conectarse al estado en S3 |
+
+El despliegue sigue siendo manual: después del merge, quien administra la infraestructura corre `terraform plan`,
+lo revisa y aplica ese mismo plan (`terraform apply <plan>`), y avisa en el grupo.
+
+Correr lo mismo en local antes de subir:
+
+```bash
+python -m pyflakes etl api && python -m pytest -q api/tests
+PYTHONPATH=etl/tests/stubs python etl/tests/test_silver_transformaciones.py   # requiere pyspark==3.5.4 y Java 17
+terraform -chdir=infra fmt -check -recursive
+```
+
+`etl/tests/stubs/awsglue/` es un sustituto vacío de la librería de Glue, que solo existe dentro de Glue:
+permite importar los scripts de los jobs en las pruebas.
+
 ## Cómo trabajar
 
 Tareas: [tablero del proyecto](https://github.com/users/JsLealM/projects/1). Al empezar una tarea, moverla a *In Progress*.
@@ -102,7 +128,7 @@ git switch -c infra/storage-security                 # 2. rama nueva: <área>/<q
 git commit -m "Módulo storage con buckets cifrados y bloqueo público"
 git push -u origin infra/storage-security            # 3. subir la rama
 gh pr create --fill --body "closes #32, closes #33"  # 4. abrir el PR
-# 5. revisión y merge: las tareas se cierran solas
+# 5. CI en verde + revisión y merge: las tareas se cierran solas
 ```
 
 - **Ramas por área:** `infra/...` (Johan), `etl/...` (Jhayder), `api/...` y `front/...` (Andres).

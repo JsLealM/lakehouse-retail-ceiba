@@ -279,8 +279,13 @@ def crear_hecho_metas(metas, dim_tienda, logger):
         filas = (metas.select(F.col("codigo_tienda").alias("cod_tienda"), F.explode(F.array(*columnas)).alias("meta"))
                  .select("cod_tienda", "meta.*").filter(F.col("meta_venta").isNotNull()))
         resultado = filas.join(dim_tienda.select("cod_tienda", "tienda_sk"), "cod_tienda", "left")
-        if resultado.filter(F.col("tienda_sk").isNull() | (F.col("meta_venta") < 0)).limit(1).count():
-            raise ValueError("Hay metas negativas o con tiendas inexistentes")
+        if resultado.filter(F.col("meta_venta") < 0).limit(1).count():
+            raise ValueError("Hay metas negativas")
+        sin_tienda = [r.cod_tienda for r in resultado.filter(F.col("tienda_sk").isNull())
+                      .select("cod_tienda").distinct().orderBy("cod_tienda").collect()]
+        if sin_tienda:
+            logger.info(f"crear_hecho_metas: se omiten metas de tiendas que aún no existen: {sin_tienda}")
+            resultado = resultado.filter(F.col("tienda_sk").isNotNull())
         if resultado.groupBy("tienda_sk", "anio", "mes").count().filter(F.col("count") > 1).limit(1).count():
             raise ValueError("Hay metas duplicadas para una tienda y mes")
     except Exception as error:

@@ -16,8 +16,11 @@ from gold_transformaciones import (asignar_cliente_factura, crear_dimension_clie
 
 
 class Logger:
+    def __init__(self):
+        self.mensajes = []
+
     def info(self, mensaje):
-        pass
+        self.mensajes.append(mensaje)
 
     def error(self, mensaje):
         pass
@@ -103,6 +106,19 @@ def main():
         metas = spark.createDataFrame([("BOG", 100, 200)], "codigo_tienda string, ene_25 int, feb_25 int")
         metas_gold = crear_hecho_metas(metas, dim_tienda, Logger())
         assert {(r.anio, r.mes, int(r.meta_venta)) for r in metas_gold.collect()} == {(2025, 1, 100), (2025, 2, 200)}
+        logger_metas = Logger()
+        metas_incluyen_tienda_futura = metas.unionByName(
+            spark.createDataFrame([("BOG025", 300, 400)], metas.schema))
+        assert crear_hecho_metas(metas_incluyen_tienda_futura, dim_tienda, logger_metas).count() == 2
+        assert any("se omiten metas" in mensaje and "BOG025" in mensaje for mensaje in logger_metas.mensajes)
+        dim_con_tienda_futura = dim_tienda.unionByName(spark.createDataFrame([("BOG025", 2)], dim_tienda.schema))
+        assert crear_hecho_metas(metas_incluyen_tienda_futura, dim_con_tienda_futura, Logger()).count() == 4
+        try:
+            metas_negativas = spark.createDataFrame([("BOG025", -1, 0)], metas.schema)
+            crear_hecho_metas(metas_negativas, dim_tienda, Logger())
+            raise AssertionError("Una meta negativa debe causar error incluso si la tienda no existe")
+        except ValueError as error:
+            assert "metas negativas" in str(error)
         horarios = spark.createDataFrame([("BOG", 1, "2025-01-01", None, False, "08:00", "18:00")],
             "cod_tienda string, dia_semana int, vigente_desde string, vigente_hasta string, es_24h boolean, hora_apertura string, hora_cierre string").withColumn("vigente_desde", F.to_date("vigente_desde"))
         datos = {"factura": facturas, "detalle_factura": detalles, "pago_factura": pagos_fuente,
@@ -141,6 +157,11 @@ def main():
         with tempfile.TemporaryDirectory() as carpeta:
             escribir_tablas_gold(tablas, carpeta, Logger())
             assert spark.read.parquet(str(Path(carpeta) / "gold/fact_ventas")).count() == 1
+            for nombre in ("fact_ventas", "fact_pagos", "fact_metas"):
+                destino = Path(carpeta) / "gold" / nombre
+                particiones = list(destino.glob("anio=*/mes=*"))
+                assert particiones and all(len(list(particion.glob("*.parquet"))) == 1 for particion in particiones)
+                assert spark.read.parquet(str(destino)).count() == tablas[nombre].count()
     finally:
         spark.stop()
 

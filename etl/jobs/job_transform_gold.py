@@ -87,8 +87,8 @@ def escribir_tablas_gold(tablas, raiz, logger):
             logger.info(f"escribir_tablas_gold: inicio tabla={nombre}")
             ruta = f"{raiz}/gold/{nombre}/"
             if nombre.startswith("fact_"):
-                # Un mes puede ser grande: no se fuerza a un único ejecutor por partición.
-                df.write.mode("overwrite").partitionBy("anio", "mes").parquet(ruta)
+                # Evita numerosos archivos pequeños por mes con el volumen actual.
+                df.repartition("anio", "mes").write.mode("overwrite").partitionBy("anio", "mes").parquet(ruta)
             else:
                 df.write.mode("overwrite").parquet(ruta)
             logger.info(f"escribir_tablas_gold: ok tabla={nombre}")

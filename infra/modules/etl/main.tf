@@ -20,7 +20,7 @@ locals {
       "--config"         = "s3://${var.artifacts_bucket}/scripts/config/fuentes_gold.json"
       "--extra-py-files" = "s3://${var.artifacts_bucket}/scripts/lib/gold_transformaciones.py"
     }
-    job_load_serving   = { "--secret_dw" = "${var.proyecto}/neon-dw" }
+    job_load_serving = { "--secret_dw" = "${var.proyecto}/neon-dw" }
   }
 
   # Solo se crean los jobs cuyo script ya está en etl/jobs/. Así el apply no falla mientras un script

@@ -15,7 +15,7 @@
     "producto": ["sku"],
     "zona_comercial": ["cod_zona"],
     "divipola_geografia": ["codigo_municipio"],
-    "festivos_colombia": ["fecha"],
+    "festivos_colombia": ["fecha", "nombre_del_festivo"],
     "metas_venta": ["codigo_tienda"]
   },
   "alias_lote_03": {
@@ -67,6 +67,6 @@
     "metas_venta": ["codigo_tienda", "tienda"]
   },
   "orden_lotes": {"full": 0, "lote_01": 1, "lote_02": 2, "lote_03": 3},
-  "fecha_particion": {"factura": "fecha_hora", "cliente": "updated_at", "tienda": "updated_at", "horario_tienda": "vigente_desde", "precio_producto": "vigente_desde", "producto": "fecha_creacion", "festivos_colombia": "fecha"},
+  "fecha_particion": {"factura": "fecha_hora", "cliente": "updated_at", "tienda": "updated_at", "horario_tienda": "vigente_desde", "precio_producto": "vigente_desde", "producto": "fecha_creacion"},
   "patron_columnas_metas": "^(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)_[0-9]{2}$"
 }

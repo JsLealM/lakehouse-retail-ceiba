@@ -39,7 +39,9 @@ def main():
             guardar("divipola_geografia", "divipola_geografia", "catalogos",
                     spark.createDataFrame([("5", "5001", "Medellín")], "codigo_departamento string, codigo_municipio string, nombre_municipio string"))
             guardar("festivos_colombia", "festivos_colombia", "catalogos",
-                    spark.createDataFrame([("2026-01-01", "Año Nuevo", "Fijo")], "fecha string, nombre_del_festivo string, tipo string"))
+                    spark.createDataFrame([("2025-06-30", "Sagrado Corazón de Jesús", "Trasladable"),
+                                           ("2025-06-30", "San Pedro y San Pablo", "Trasladable")],
+                                          "fecha string, nombre_del_festivo string, tipo string"))
             guardar("metas_venta", "metas_venta", "catalogos",
                     spark.createDataFrame([("BOG001", "Tienda", "1000")], "codigo_tienda string, tienda string, ene_25 string"))
             esquema_factura = "cod_tienda string, prefijo string, numero long, fecha_hora string, updated_at string, estado string, cliente_tipo_doc string, cliente_num_doc string, total string"
@@ -61,6 +63,9 @@ def main():
             assert clientes.count() == 1 and clientes.first().cod_municipio_dane == "05001"
             assert not {"nombres", "email", "numero_documento"}.intersection(clientes.columns)
             assert {"festivos_colombia", "divipola_geografia", "metas_venta"}.issubset(tablas)
+            festivos = tablas["festivos_colombia"].collect()
+            assert len(festivos) == 2 and len({r.nombre_del_festivo for r in festivos}) == 2
+            assert all(r.anio == 2026 and r.mes == 11 for r in festivos)
             esquema_linea = "cod_tienda string, prefijo string, numero long, linea int, sku string"
             lineas_anteriores = spark.createDataFrame([("BOG001", "FV", 3, 1, "A"), ("BOG001", "FV", 3, 2, "B")], esquema_linea)
             lineas_nuevas = spark.createDataFrame([("BOG001", "FV", 3, 1, "C")], esquema_linea)

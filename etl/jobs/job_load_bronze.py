@@ -44,91 +44,113 @@ glueContext = GlueContext(sc)
 spark = glueContext.spark_session
 job = Job(glueContext)
 job.init(args["JOB_NAME"], args)
+logger = glueContext.get_logger()
 
-# ---------------------------------------------------------------------------
-# Paso 3. Leer del JSON de configuración las fuentes del lote pedido.
-# El JSON vive en el bucket de artefactos (etl/config/fuentes_bronze.json en el repo) y trae una
-# fuente por registro:
-#   lote     full | lote_01 | lote_02 | lote_03 | catalogos
-#   archivo  nombre del archivo en landing (null si viene de Neon)
-#   fuente   nombre de la fuente en bronze (carpeta fuente=<fuente>)
-#   tabla    tabla lógica de bronze (carpeta bronze/<tabla>/)
-#   formato  parquet | csv | json (y, en los CSV, sep y encoding)
-# multiLine=True porque el archivo es un arreglo JSON y no un registro por línea.
-# ---------------------------------------------------------------------------
-fuentes = (
-    spark.read.option("multiLine", True).json(args["config"])
-    .where(F.col("lote") == lote)
-    .collect()
-)
+# Leer el catálogo externo y rechazar lotes sin fuentes antes de escribir datos.
+def leer_fuentes_config(lote):
+    logger.info(f"leer_fuentes_config: inicio lote={lote}")
+    try:
+        fuentes = (spark.read.option("multiLine", True).json(args["config"])
+                   .where(F.col("lote") == lote).collect())
+        if not fuentes:
+            raise ValueError(f"El lote '{lote}' no tiene fuentes en {args['config']}")
+    except Exception as e:
+        logger.error(f"leer_fuentes_config: fallo lote={lote}: {e}")
+        raise
+    logger.info(f"leer_fuentes_config: ok lote={lote} fuentes={len(fuentes)}")
+    return fuentes
 
-# Un lote sin fuentes en el JSON es un error de configuración: se falla antes de procesar nada.
-if not fuentes:
-    raise Exception(f"El lote '{lote}' no tiene fuentes en {args['config']}")
 
-# ---------------------------------------------------------------------------
-# Paso 4. Procesar cada fuente del lote pedido: leer, agregar control, escribir y verificar.
-# ---------------------------------------------------------------------------
-fuentes_con_error = []
+def leer_fuente_landing(spec):
+    logger.info(f"leer_fuente_landing: inicio fuente={spec['fuente']}")
+    try:
+        if spec["formato"] == "parquet":
+            df = spark.read.parquet(f"{raiz}/landing/fuente={spec['fuente']}/fecha_ingesta=*/")
+        elif spec["formato"] == "json":
+            df = spark.read.json(f"{raiz}/landing/fuente=*/fecha_ingesta=*/{spec['archivo']}")
+        else:
+            df = (spark.read.options(header=True, sep=spec["sep"], encoding=spec["encoding"])
+                  .csv(f"{raiz}/landing/fuente=*/fecha_ingesta=*/{spec['archivo']}"))
+        if "fecha_ingesta" in df.columns:
+            df = df.drop("fecha_ingesta")
+    except Exception as e:
+        logger.error(f"leer_fuente_landing: fallo fuente={spec['fuente']}: {e}")
+        raise
+    logger.info(f"leer_fuente_landing: ok fuente={spec['fuente']} (lectura diferida)")
+    return df
 
-for spec in fuentes:
 
-    # 4.1 Leer de landing. Los archivos se buscan con comodín en fuente= y fecha_ingesta=,
-    # así no importa cómo se llame la carpeta de la fuente en landing.
-    if spec["formato"] == "parquet":
-        # Parquet de Neon: conserva los tipos con los que salió de Postgres.
-        df = spark.read.parquet(f"{raiz}/landing/fuente={spec['fuente']}/fecha_ingesta=*/")
-    elif spec["formato"] == "json":
-        # JSON Lines: Spark infiere el esquema y deja el detalle y los pagos anidados.
-        df = spark.read.json(f"{raiz}/landing/fuente=*/fecha_ingesta=*/{spec['archivo']}")
-    else:
-        # CSV: sin inferSchema, todas las columnas quedan como texto (no se cambian tipos en bronze).
-        df = (
-            spark.read.options(header=True, sep=spec["sep"], encoding=spec["encoding"])
-            .csv(f"{raiz}/landing/fuente=*/fecha_ingesta=*/{spec['archivo']}")
-        )
+def contar_filas_landing(df, spec):
+    logger.info(f"contar_filas_landing: inicio fuente={spec['fuente']}")
+    try:
+        filas = df.count()
+    except Exception as e:
+        logger.error(f"contar_filas_landing: fallo fuente={spec['fuente']}: {e}")
+        raise
+    logger.info(f"contar_filas_landing: ok fuente={spec['fuente']} filas={filas}")
+    return filas
 
-    # 4.2 Al leer landing, Spark puede agregar la partición fecha_ingesta como columna: no es del dato.
-    if "fecha_ingesta" in df.columns:
-        df = df.drop("fecha_ingesta")
 
-    # 4.3 Filas de origen, para comprobar al final que bronze no perdió ni inventó filas.
-    filas_landing = df.count()
-
-    # 4.4 Hash de la fila: cada columna original se pasa a texto y el nulo se marca con <NULL>,
-    # para que ('a', NULL, 'b') y ('a', 'b') no den la misma huella. Se unen con "||" y se aplica sha2.
-    columnas_originales = [F.coalesce(F.col(f"`{c}`").cast("string"), F.lit("<NULL>")) for c in df.columns]
-
-    # 4.5 Agregar las 5 columnas de control. Todas las expresiones se evalúan sobre las columnas
-    # originales, así que el hash no incluye las columnas de control.
-    df_bronze = df.withColumns(
-        {
-            "_hash_registro": F.sha2(F.concat_ws("||", *columnas_originales), 256),
+def agregar_columnas_control(df, spec, lote):
+    logger.info(f"agregar_columnas_control: inicio fuente={spec['fuente']}")
+    try:
+        columnas = [F.coalesce(F.col(f"`{c}`").cast("string"), F.lit("<NULL>")) for c in df.columns]
+        resultado = df.withColumns({
+            "_hash_registro": F.sha2(F.concat_ws("||", *columnas), 256),
             "_origen": F.lit("neon" if spec["formato"] == "parquet" else "archivo"),
             "_fuente": F.lit(spec["fuente"]),
             "_lote": F.lit(lote),
             "_fecha_ingesta": F.current_timestamp(),
-        }
-    )
+        })
+    except Exception as e:
+        logger.error(f"agregar_columnas_control: fallo fuente={spec['fuente']}: {e}")
+        raise
+    logger.info(f"agregar_columnas_control: ok fuente={spec['fuente']}")
+    return resultado
 
-    # 4.6 Escribir en bronze/<tabla>/fuente=<fuente>/lote=<lote>/ en Parquet.
-    # overwrite: repetir el job para el mismo lote no duplica datos.
+
+def escribir_parquet_bronze(df, spec, lote):
     destino = f"{raiz}/bronze/{spec['tabla']}/fuente={spec['fuente']}/lote={lote}/"
-    df_bronze.write.mode("overwrite").parquet(destino)
+    logger.info(f"escribir_parquet_bronze: inicio fuente={spec['fuente']} destino={destino}")
+    try:
+        df.write.mode("overwrite").parquet(destino)
+    except Exception as e:
+        logger.error(f"escribir_parquet_bronze: fallo fuente={spec['fuente']}: {e}")
+        raise
+    logger.info(f"escribir_parquet_bronze: ok fuente={spec['fuente']}")
 
-    # 4.7 Verificar leyendo lo escrito: mismas filas que landing y las 5 columnas de control.
-    escrito = spark.read.parquet(destino)
-    control = {"_origen", "_fuente", "_lote", "_fecha_ingesta", "_hash_registro"}
-    if escrito.count() != filas_landing or not control.issubset(escrito.columns):
-        fuentes_con_error.append(spec["fuente"])
 
-# ---------------------------------------------------------------------------
-# Paso 5. Si alguna fuente no cuadró, el job falla (Glue lo marca FAILED). No se usa sys.exit.
-# ---------------------------------------------------------------------------
-if fuentes_con_error:
-    raise Exception(f"Bronze no coincide con landing en: {fuentes_con_error}")
+def validar_conteo_bronze(spec, filas_landing):
+    logger.info(f"validar_conteo_bronze: inicio fuente={spec['fuente']}")
+    try:
+        destino = f"{raiz}/bronze/{spec['tabla']}/fuente={spec['fuente']}/lote={lote}/"
+        escrito = spark.read.parquet(destino)
+        filas_bronze = escrito.count()
+        control = {"_origen", "_fuente", "_lote", "_fecha_ingesta", "_hash_registro"}
+        logger.info(f"validar_conteo_bronze: fuente={spec['fuente']} landing={filas_landing} bronze={filas_bronze}")
+        if filas_bronze != filas_landing or not control.issubset(escrito.columns):
+            raise ValueError(f"Bronze no coincide con landing en {spec['fuente']}")
+    except Exception as e:
+        logger.error(f"validar_conteo_bronze: fallo fuente={spec['fuente']}: {e}")
+        raise
+    logger.info(f"validar_conteo_bronze: ok fuente={spec['fuente']}")
 
-# ---------------------------------------------------------------------------
-# Paso 6. Cerrar el job.
-# ---------------------------------------------------------------------------
-job.commit()
+
+def main():
+    logger.info(f"main: inicio lote={lote}")
+    try:
+        fuentes = leer_fuentes_config(lote)
+        for spec in fuentes:
+            df = leer_fuente_landing(spec)
+            filas_landing = contar_filas_landing(df, spec)
+            df_bronze = agregar_columnas_control(df, spec, lote)
+            escribir_parquet_bronze(df_bronze, spec, lote)
+            validar_conteo_bronze(spec, filas_landing)
+        job.commit()
+    except Exception as e:
+        logger.error(f"main: fallo lote={lote}: {e}")
+        raise
+    logger.info(f"main: ok lote={lote}")
+
+
+main()

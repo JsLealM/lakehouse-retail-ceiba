@@ -39,6 +39,7 @@ glueContext = GlueContext(sc)
 spark = glueContext.spark_session
 job = Job(glueContext)
 job.init(args["JOB_NAME"], args)
+logger = glueContext.get_logger()
 
 # ---------------------------------------------------------------------------
 # Paso 3. Definir qué se extrae.
@@ -63,76 +64,84 @@ CONSULTAS_ESPECIALES = {
     ),
 }
 
-# ---------------------------------------------------------------------------
-# Paso 4. Leer las credenciales de Neon desde Secrets Manager (nunca van en el código).
-# Se invoca boto3 una sola vez; el secreto es un JSON con host, port, dbname, username y password.
-# ---------------------------------------------------------------------------
-secreto = boto3.client("secretsmanager", region_name="us-east-2").get_secret_value(
-    SecretId=args["secret_oltp"]
-)
-cred = json.loads(secreto["SecretString"])
+# Las funciones registran sus etapas sin exponer las credenciales en los logs.
+def leer_credenciales_neon(secret):
+    logger.info("leer_credenciales_neon: inicio")
+    try:
+        respuesta = boto3.client("secretsmanager", region_name="us-east-2").get_secret_value(SecretId=secret)
+        cred = json.loads(respuesta["SecretString"])
+    except Exception:
+        logger.error("leer_credenciales_neon: fallo al obtener o interpretar el secreto")
+        raise
+    logger.info("leer_credenciales_neon: ok")
+    return cred
 
-# Opciones JDBC comunes a todas las lecturas. sslmode=require cifra la conexión con TLS.
-opciones_jdbc = {
-    "url": f"jdbc:postgresql://{cred['host']}:{cred['port']}/{cred['dbname']}?sslmode=require",
-    "user": cred["username"],
-    "password": cred["password"],
-    "driver": "org.postgresql.Driver",
-    "fetchsize": "10000",
-}
 
-# ---------------------------------------------------------------------------
-# Paso 5. Definir la fecha de ingesta como una columna de Spark: la fecha de hoy en hora de Bogotá.
-# Se usa como columna de partición al escribir, y de ahí sale la carpeta fecha_ingesta=AAAA-MM-DD.
-# ---------------------------------------------------------------------------
-fecha_ingesta = F.date_format(F.from_utc_timestamp(F.current_timestamp(), "America/Bogota"), "yyyy-MM-dd")
+def calcular_limites_particion(tabla):
+    logger.info(f"calcular_limites_particion: inicio tabla={tabla}")
+    try:
+        limites = (spark.read.format("jdbc").options(**opciones_jdbc)
+                   .option("dbtable", f"(SELECT min(numero) AS lo, max(numero) AS hi FROM retail.{tabla}) AS l")
+                   .load().first())
+    except Exception as e:
+        logger.error(f"calcular_limites_particion: fallo tabla={tabla}: {e}")
+        raise
+    logger.info(f"calcular_limites_particion: ok tabla={tabla}")
+    return limites
 
-# ---------------------------------------------------------------------------
-# Paso 6. Extraer cada tabla y escribirla en landing.
-# ---------------------------------------------------------------------------
-for tabla in TABLAS:
 
-    # 6.1 Consulta de origen: SELECT * de la tabla, salvo las que tienen consulta especial.
-    consulta = CONSULTAS_ESPECIALES.get(tabla, f"SELECT * FROM retail.{tabla}")
+def leer_tabla_neon(tabla):
+    logger.info(f"leer_tabla_neon: inicio tabla={tabla}")
+    try:
+        consulta = CONSULTAS_ESPECIALES.get(tabla, f"SELECT * FROM retail.{tabla}")
+        lector = spark.read.format("jdbc").options(**opciones_jdbc).option("dbtable", f"({consulta}) AS q")
+        if tabla in TABLAS_GRANDES:
+            limites = calcular_limites_particion(tabla)
+            lector = (lector.option("partitionColumn", "numero")
+                      .option("lowerBound", str(limites["lo"]))
+                      .option("upperBound", str(limites["hi"]))
+                      .option("numPartitions", str(NUM_PARTICIONES)))
+        df = lector.load()
+    except Exception as e:
+        logger.error(f"leer_tabla_neon: fallo tabla={tabla}: {e}")
+        raise
+    logger.info(f"leer_tabla_neon: ok tabla={tabla} (lectura diferida)")
+    return df
 
-    # 6.2 Lector JDBC base: lee la consulta como una subconsulta con alias.
-    lector = (
-        spark.read.format("jdbc")
-        .options(**opciones_jdbc)
-        .option("dbtable", f"({consulta}) AS q")
-    )
 
-    # 6.3 Tablas grandes: lectura paralela. Primero se piden a Neon el mínimo y el máximo de `numero`
-    # (una consulta barata) y con ellos Spark parte el rango en NUM_PARTICIONES tramos. Cada tarea
-    # abre su propia conexión y lee solo su tramo (WHERE numero >= a AND numero < b).
-    if tabla in TABLAS_GRANDES:
-        limites = (
-            spark.read.format("jdbc")
-            .options(**opciones_jdbc)
-            .option("dbtable", f"(SELECT min(numero) AS lo, max(numero) AS hi FROM retail.{tabla}) AS l")
-            .load()
-            .first()
-        )
-        lector = (
-            lector.option("partitionColumn", "numero")
-            .option("lowerBound", str(limites["lo"]))
-            .option("upperBound", str(limites["hi"]))
-            .option("numPartitions", str(NUM_PARTICIONES))
-        )
+def escribir_parquet_landing(df, tabla):
+    destino = f"{raiz}/landing/fuente=neon_{tabla}/"
+    logger.info(f"escribir_parquet_landing: inicio tabla={tabla} destino={destino}")
+    try:
+        fecha = F.date_format(F.from_utc_timestamp(F.current_timestamp(), "America/Bogota"), "yyyy-MM-dd")
+        (df.withColumn("fecha_ingesta", fecha).write.mode("overwrite")
+         .partitionBy("fecha_ingesta").parquet(destino))
+    except Exception as e:
+        logger.error(f"escribir_parquet_landing: fallo tabla={tabla}: {e}")
+        raise
+    logger.info(f"escribir_parquet_landing: ok tabla={tabla}")
 
-    # 6.4 Cargar el DataFrame. Hasta aquí Spark solo planeó la lectura; se ejecuta al escribir.
-    df = lector.load()
 
-    # 6.5 Escribir en Parquet: landing/fuente=neon_<tabla>/fecha_ingesta=AAAA-MM-DD/.
-    # overwrite: repetir la corrida no duplica datos. Cada partición de la lectura escribe un archivo.
-    (
-        df.withColumn("fecha_ingesta", fecha_ingesta)
-        .write.mode("overwrite")
-        .partitionBy("fecha_ingesta")
-        .parquet(f"{raiz}/landing/fuente=neon_{tabla}/")
-    )
+def main():
+    logger.info("main: inicio extracción Neon")
+    try:
+        global opciones_jdbc
+        cred = leer_credenciales_neon(args["secret_oltp"])
+        opciones_jdbc = {
+            "url": f"jdbc:postgresql://{cred['host']}:{cred['port']}/{cred['dbname']}?sslmode=require",
+            "user": cred["username"], "password": cred["password"],
+            "driver": "org.postgresql.Driver", "fetchsize": "10000",
+        }
+        # Solo se reemplazan las particiones de fecha escritas en esta corrida.
+        spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+        for tabla in TABLAS:
+            df = leer_tabla_neon(tabla)
+            escribir_parquet_landing(df, tabla)
+        job.commit()
+    except Exception as e:
+        logger.error(f"main: fallo extracción Neon: {e}")
+        raise
+    logger.info("main: ok extracción Neon")
 
-# ---------------------------------------------------------------------------
-# Paso 7. Cerrar el job. Nunca se usa sys.exit: Glue toma cualquier SystemExit como fallo.
-# ---------------------------------------------------------------------------
-job.commit()
+
+main()

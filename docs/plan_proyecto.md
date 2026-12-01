@@ -19,13 +19,13 @@ La arquitectura **es fija** (la del profesor). Cualquier cambio → preguntarle 
 | # | Paso | Servicio |
 |---|------|----------|
 | 1 | Se lanza `pipeline_retail` con `{modo: full|incremental, lote: lote_0X}` | Step Functions |
-| 2 | `extract_neon`: lee Neon OLTP por TLS y escribe en landing (**solo carga inicial**) | Glue job |
+| 2 | `job_extract_neon`: lee Neon OLTP por TLS y escribe en landing (**solo carga inicial**) | Glue job |
 | 3 | `ingest_drive`: baja lotes/catálogos del Drive a landing; `xlsx_to_csv` convierte los Excel | Lambda ×2 |
 | 4 | Crawler cataloga landing | Glue Crawler |
-| 5 | `to_bronze`: Parquet + columnas de control | Glue job |
-| 6 | `to_silver`: tipar, estandarizar, deduplicar, cruzar con DIVIPOLA | Glue job |
-| 7 | `to_gold`: modelo estrella con llaves sustitutas | Glue job |
-| 8 | `load_serving`: dimensiones + fact_metas + agregados → Neon `dw` | Glue job |
+| 5 | `job_load_bronze`: Parquet + columnas de control | Glue job |
+| 6 | `job_transform_silver`: tipar, estandarizar, deduplicar, cruzar con DIVIPOLA | Glue job |
+| 7 | `job_transform_gold`: modelo estrella con llaves sustitutas | Glue job |
+| 8 | `job_load_serving`: dimensiones + fact_metas + agregados → Neon `dw` | Glue job |
 | 9 | Registrar el lote como procesado en `etl_control` | DynamoDB |
 
 **Camino de consulta (cada vez que alguien abre el tablero):**
@@ -125,14 +125,14 @@ Cada uno es **dueño** de una parte, pero todos deben poder explicar todo. Cada 
 ### 👤 Jhayder Florez (B) — Ingeniería de datos (Glue / PySpark)
 - Restaurar el dump en **Neon proyecto 1** (hoy mismo)
 - Entorno local con la **imagen Docker de Glue** (desarrollar sin gastar)
-- Jobs: `extract_neon`, `to_bronze`, `to_silver`, `to_gold`
+- Jobs: `job_extract_neon`, `job_load_bronze`, `job_transform_silver`, `job_transform_gold`
 - Reglas de deduplicación/estandarización **documentadas** (`docs/reglas_calidad.md`)
 - Parsers de los 3 formatos de lote (CSV, JSONL anidado, CSV regional)
 - `dim_fecha` con festivos, llaves sustitutas, hash del documento
 
 ### 👤 Andres Benitez (C) — Serving, API y tablero ("Full-stack")
 - **Neon proyecto 2**: esquema `dw` (DDL de dimensiones, `fact_metas`, agregados), usuario de solo lectura
-- Job `load_serving` (en pareja con B: B entrega gold, C define qué carga a Neon)
+- Job `job_load_serving` (en pareja con B: B entrega gold, C define qué carga a Neon)
 - Lambda `api_kpis` + endpoints + **OpenAPI** (`docs/openapi.yaml`)
 - Tablero (recomendado **Next.js en Vercel**): KPIs, filtros, mapa de calor (Leaflet o Deck.gl con lat/long de DIVIPOLA), estados de carga/error
 - Prototipo con datos *mock* para el Avance 1
@@ -165,8 +165,8 @@ Leyenda: **Johan** = Infra · **Jhayder** = Datos · **Andres** = API/Front · �
 
 | Día | Johan (Infra) | Jhayder (Datos) | Andres (API/Front) |
 |-----|---|---|---|
-| **Lun 30** | Módulo `etl` en TF (5 jobs, 2 workers G.1X, timeout) | ⭐ `to_silver`: dedupe (hash + última versión por `updated_at`), tipado, DANE con `lpad`, cruce DIVIPOLA, lote_02 con explode | Lambda `api_kpis` (1er endpoint: `/kpis/resumen`) leyendo secreto; se desarrolla con filas de prueba en `dw` hasta que llegue `load_serving` |
-| **Mar 01** | Módulo `api` en TF (HTTP API, CORS, throttling, `aws_lambda_permission`) | ⭐ `to_gold`: dimensiones + hechos + llaves sustitutas + `dim_fecha`, y agregados `agg_ventas_dia/hora`, `agg_pagos_dia` (la API los necesita para el Avance 2) | `load_serving` con Jhayder; carga a Neon dw |
+| **Lun 30** | Módulo `etl` en TF (5 jobs, 2 workers G.1X, timeout) | ⭐ `job_transform_silver`: dedupe (hash + última versión por `updated_at`), tipado, DANE con `lpad`, cruce DIVIPOLA, lote_02 con explode | Lambda `api_kpis` (1er endpoint: `/kpis/resumen`) leyendo secreto; se desarrolla con filas de prueba en `dw` hasta que llegue `load_serving` |
+| **Mar 01** | Módulo `api` en TF (HTTP API, CORS, throttling, `aws_lambda_permission`) | ⭐ `job_transform_gold`: dimensiones + hechos + llaves sustitutas + `dim_fecha`, y agregados `agg_ventas_dia/hora`, `agg_pagos_dia` (la API los necesita para el Avance 2) | `load_serving` con Jhayder; carga a Neon dw |
 | **Mié 02** | **📦 Entrega Avance 2**: conteos por capa en Athena, reglas de dedupe documentadas, gold en S3, endpoint respondiendo con curl | | |
 
 ### Semana 3 — Producto → **Sustentación (miércoles 09-dic)**
@@ -244,7 +244,7 @@ lakehouse-retail-ceiba/
 │   ├── main.tf  variables.tf  outputs.tf  backend.tf
 │   └── modules/{security,storage,catalog,ingestion,etl,orchestration,api,observability}/
 ├── etl/                       # Glue PySpark (Jhayder)
-│   ├── jobs/{extract_neon,to_bronze,to_silver,to_gold,load_serving}.py
+│   ├── jobs/{job_extract_neon,job_load_bronze,job_transform_silver,job_transform_gold,job_load_serving}.py
 │   ├── lambdas/{ingest_drive,xlsx_to_csv}/
 │   └── tests/
 ├── sql/                       # DDL Neon dw, usuario readonly, queries Athena de conteo

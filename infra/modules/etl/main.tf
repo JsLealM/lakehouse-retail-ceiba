@@ -63,6 +63,7 @@ resource "aws_glue_job" "this" {
   default_arguments = merge({
     "--bucket"                  = var.lakehouse_bucket
     "--enable-glue-datacatalog" = "true" # Spark puede leer las tablas del Glue Data Catalog
+    "--enable-continuous-cloudwatch-log" = "true"
     "--job-language"            = "python"
   }, each.value)
 }

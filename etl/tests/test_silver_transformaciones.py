@@ -137,9 +137,20 @@ def main():
             tablas = transformar_tablas(spark, str(raiz), "full", fuentes, reglas, logger)
             assert tablas["factura"].count() == 1
             assert "cliente_num_doc" not in tablas["factura"].columns
+            # El lote 3 entra siempre que esté en bronze, pida el lote que pida; un hueco en la secuencia falla.
             (raiz / "bronze/factura/fuente=ventas_sep2026/lote=lote_03").mkdir(parents=True)
             fuentes.append({"tabla": "factura", "fuente": "ventas_sep2026", "lote": "lote_03"})
-            assert seleccionar_lotes_disponibles(spark, str(raiz), "full", fuentes, reglas, logger) == ["full"]
+            try:
+                seleccionar_lotes_disponibles(spark, str(raiz), "full", fuentes, reglas, logger)
+                raise AssertionError("Debe fallar: falta lote_01 y lote_02 antes de lote_03")
+            except ValueError:
+                pass
+            for lote in ("lote_01", "lote_02"):
+                (raiz / f"bronze/factura/fuente=f_{lote}/lote={lote}").mkdir(parents=True)
+                fuentes.append({"tabla": "factura", "fuente": f"f_{lote}", "lote": lote})
+            esperado = ["full", "lote_01", "lote_02", "lote_03"]
+            assert seleccionar_lotes_disponibles(spark, str(raiz), "lote_02", fuentes, reglas, logger) == esperado
+            assert seleccionar_lotes_disponibles(spark, str(raiz), "lote_03", fuentes, reglas, logger) == esperado
     finally:
         spark.stop()
 

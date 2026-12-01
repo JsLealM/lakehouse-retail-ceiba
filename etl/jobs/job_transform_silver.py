@@ -7,7 +7,6 @@ from awsglue.context import GlueContext
 from awsglue.job import Job
 from awsglue.utils import getResolvedOptions
 from pyspark.context import SparkContext
-from pyspark.sql import functions as F
 
 from silver_transformaciones import (leer_configuracion_json, leer_fuente_bronze,
     normalizar_catalogo_bronze, deduplicar_llaves_negocio, procesar_lote_transaccional, reconciliar_lotes_bronze,
@@ -15,15 +14,13 @@ from silver_transformaciones import (leer_configuracion_json, leer_fuente_bronze
 
 
 def seleccionar_lotes_disponibles(spark, raiz, pedido, fuentes, reglas, logger):
+    """Silver usa todos los lotes completos que haya en bronze; el pedido solo debe existir."""
     logger.info(f"seleccionar_lotes_disponibles: inicio lote={pedido}")
     try:
         jvm = spark.sparkContext._jvm
         conf = spark.sparkContext._jsc.hadoopConfiguration()
         disponibles = []
         for lote in sorted(reglas["orden_lotes"], key=reglas["orden_lotes"].get):
-            # El lote 3 solo entra a la reconstrucción cuando se solicita expresamente.
-            if lote == "lote_03" and pedido != "lote_03":
-                continue
             specs = [f for f in fuentes if f["lote"] == lote]
             estados = []
             for spec in specs:
@@ -48,34 +45,12 @@ def seleccionar_lotes_disponibles(spark, raiz, pedido, fuentes, reglas, logger):
         raise
 
 
-def comprobar_lote_tres_publicado(spark, raiz, pedido, reglas, logger):
-    logger.info(f"comprobar_lote_tres_publicado: inicio lote={pedido}")
-    try:
-        if pedido != "lote_03":
-            jvm = spark.sparkContext._jvm
-            conf = spark.sparkContext._jsc.hadoopConfiguration()
-            for tabla in reglas["columnas_silver"]:
-                ruta = f"{raiz}/silver/{tabla}"
-                path = jvm.org.apache.hadoop.fs.Path(ruta)
-                if path.getFileSystem(conf).exists(path):
-                    df = spark.read.parquet(ruta)
-                    if "_lote" not in df.columns:
-                        raise ValueError(f"La tabla silver {tabla} no tiene trazabilidad de lote")
-                    if df.filter(F.col("_lote") == "lote_03").limit(1).count():
-                        raise ValueError("Silver ya contiene lote_03; ejecutar con --lote lote_03 para evitar perderlo")
-    except Exception as error:
-        logger.error(f"comprobar_lote_tres_publicado: fallo: {error}")
-        raise
-    logger.info(f"comprobar_lote_tres_publicado: ok lote={pedido}")
-
-
 def transformar_tablas(spark, raiz, pedido, fuentes, reglas, logger):
     logger.info(f"transformar_tablas: inicio lote={pedido}")
     try:
         catalogo = [f for f in fuentes if f["lote"] == "catalogos" and f["tabla"] == "divipola_geografia"]
         if len(catalogo) != 1:
             raise ValueError("La configuración debe contener un catálogo DIVIPOLA")
-        comprobar_lote_tres_publicado(spark, raiz, pedido, reglas, logger)
         divipola = leer_fuente_bronze(spark, raiz, catalogo[0], logger)
         lotes = [] if pedido == "catalogos" else seleccionar_lotes_disponibles(spark, raiz, pedido, fuentes, reglas, logger)
         tablas = {}

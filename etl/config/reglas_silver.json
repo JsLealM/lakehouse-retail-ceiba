@@ -1,0 +1,72 @@
+{
+  "llaves": {
+    "factura": ["cod_tienda", "prefijo", "numero"],
+    "detalle_factura": ["cod_tienda", "prefijo", "numero", "linea"],
+    "pago_factura": ["cod_tienda", "prefijo", "numero", "secuencia"],
+    "cliente": ["cliente_hash"],
+    "tienda": ["cod_tienda"],
+    "caja": ["cod_tienda", "num_caja"],
+    "horario_tienda": ["cod_tienda", "dia_semana", "vigente_desde"],
+    "canal_venta": ["cod_canal"],
+    "categoria": ["cod_categoria"],
+    "marca": ["cod_marca"],
+    "medio_pago": ["cod_medio_pago"],
+    "precio_producto": ["sku", "cod_zona", "vigente_desde"],
+    "producto": ["sku"],
+    "zona_comercial": ["cod_zona"],
+    "divipola_geografia": ["codigo_municipio"],
+    "festivos_colombia": ["fecha"],
+    "metas_venta": ["codigo_tienda"]
+  },
+  "alias_lote_03": {
+    "factura": {
+      "tienda": "cod_tienda", "nro_factura": "numero", "caja": "num_caja",
+      "canal": "cod_canal", "tipo_doc_cliente": "cliente_tipo_doc", "doc_cliente": "cliente_num_doc",
+      "vr_bruto": "subtotal", "vr_descuento": "descuento", "vr_iva": "iva", "vr_total": "total",
+      "fecha_modificacion": "updated_at"
+    },
+    "detalle_factura": {
+      "tienda": "cod_tienda", "nro_factura": "numero", "descuento": "descuento_linea",
+      "iva": "iva_linea", "total": "total_linea"
+    },
+    "pago_factura": {
+      "tienda": "cod_tienda", "nro_factura": "numero", "medio_pago": "cod_medio_pago",
+      "autorizacion": "num_autorizacion"
+    }
+  },
+  "decimales": {
+    "factura": {"subtotal": "decimal(14,2)", "descuento": "decimal(14,2)", "iva": "decimal(14,2)", "total": "decimal(14,2)"},
+    "detalle_factura": {"cantidad": "decimal(10,3)", "precio_unitario": "decimal(12,2)", "descuento_linea": "decimal(12,2)", "iva_linea": "decimal(12,2)", "total_linea": "decimal(14,2)"},
+    "pago_factura": {"valor": "decimal(14,2)"},
+    "tienda": {"latitud": "decimal(9,6)", "longitud": "decimal(9,6)", "area_venta_m2": "decimal(10,2)"}
+  },
+  "enteros": {
+    "factura": ["num_caja"], "detalle_factura": ["linea"],
+    "pago_factura": ["secuencia", "cuotas"], "caja": ["num_caja"],
+    "horario_tienda": ["dia_semana"], "categoria": ["nivel"]
+  },
+  "fechas": {"cliente": ["fecha_nacimiento"], "tienda": ["fecha_apertura", "fecha_cierre"], "horario_tienda": ["vigente_desde", "vigente_hasta"], "precio_producto": ["vigente_desde", "vigente_hasta"], "producto": ["fecha_creacion"]},
+  "booleanos": {"cliente": ["autoriza_datos"], "caja": ["activa"], "canal_venta": ["es_digital"], "horario_tienda": ["es_24h"], "marca": ["es_marca_propia"], "producto": ["es_granel", "activo"], "zona_comercial": ["activa"]},
+  "columnas_silver": {
+    "factura": ["cod_tienda", "prefijo", "numero", "cufe", "fecha_hora", "num_caja", "cod_canal", "cliente_hash", "subtotal", "descuento", "iva", "total", "estado", "updated_at"],
+    "detalle_factura": ["cod_tienda", "prefijo", "numero", "linea", "sku", "cantidad", "precio_unitario", "descuento_linea", "iva_linea", "total_linea", "updated_at"],
+    "pago_factura": ["cod_tienda", "prefijo", "numero", "secuencia", "cod_medio_pago", "valor", "franquicia", "cuotas", "updated_at"],
+    "cliente": ["cliente_hash", "fecha_nacimiento", "genero", "cod_municipio_dane", "autoriza_datos", "fecha_registro", "updated_at", "estado_dane"],
+    "tienda": ["cod_tienda", "nombre", "formato", "cod_zona", "cod_municipio_dane", "latitud", "longitud", "area_venta_m2", "estado", "fecha_apertura", "fecha_cierre", "updated_at", "estado_dane"],
+    "caja": ["cod_tienda", "num_caja", "tipo", "activa"],
+    "horario_tienda": ["cod_tienda", "dia_semana", "vigente_desde", "vigente_hasta", "hora_apertura", "hora_cierre", "es_24h"],
+    "canal_venta": ["cod_canal", "nombre", "es_digital"],
+    "categoria": ["cod_categoria", "nombre", "cod_categoria_padre", "nivel"],
+    "marca": ["cod_marca", "nombre", "es_marca_propia", "pais_origen"],
+    "medio_pago": ["cod_medio_pago", "nombre", "tipo"],
+    "precio_producto": ["sku", "cod_zona", "vigente_desde", "vigente_hasta", "precio_venta"],
+    "producto": ["sku", "descripcion", "cod_categoria", "cod_marca", "unidad_medida", "contenido", "es_granel", "tarifa_iva", "activo", "fecha_creacion"],
+    "zona_comercial": ["cod_zona", "nombre", "activa"],
+    "divipola_geografia": ["codigo_departamento", "nombre_departamento", "codigo_municipio", "nombre_municipio", "region", "latitud", "longitud"],
+    "festivos_colombia": ["fecha", "nombre_del_festivo", "tipo"],
+    "metas_venta": ["codigo_tienda", "tienda"]
+  },
+  "orden_lotes": {"full": 0, "lote_01": 1, "lote_02": 2, "lote_03": 3},
+  "fecha_particion": {"factura": "fecha_hora", "cliente": "updated_at", "tienda": "updated_at", "horario_tienda": "vigente_desde", "precio_producto": "vigente_desde", "producto": "fecha_creacion", "festivos_colombia": "fecha"},
+  "patron_columnas_metas": "^(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)_[0-9]{2}$"
+}

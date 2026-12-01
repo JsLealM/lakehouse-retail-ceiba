@@ -1,0 +1,92 @@
+# CI: revisa cada Pull Request a main antes de fusionar. No toca AWS ni usa secretos:
+# solo lee el código, lo valida y corre las pruebas en una máquina temporal de GitHub.
+# El despliegue (terraform apply) sigue siendo manual, con el plan revisado por una persona.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main] # confirma que main quedó en verde después de cada merge
+  workflow_dispatch: # permite correrlo a mano desde la pestaña Actions
+
+# Mínimo privilegio: el flujo solo puede leer el repositorio (no puede escribir ni publicar nada).
+permissions:
+  contents: read
+
+# Si se suben commits nuevos a la misma rama, cancela la corrida vieja y deja solo la última.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (lint, configuración y pruebas de la API)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Las acciones se fijan por SHA (no por etiqueta) para que nadie pueda cambiar el código que corre.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12" # misma versión que las Lambdas
+      - name: Instalar dependencias
+        run: python -m pip install pyflakes==4.1.0 -r api/requirements-dev.txt
+      - name: Pyflakes (imports sin uso, variables no definidas, errores de sintaxis)
+        run: python -m pyflakes etl api
+      - name: Compilar todos los .py
+        run: python -m compileall -q etl api
+      - name: Validar los JSON de configuración de los jobs
+        run: for f in etl/config/*.json; do python -m json.tool "$f" > /dev/null || exit 1; done
+      - name: Pruebas de la API
+        run: python -m pytest -q api/tests
+
+  silver:
+    name: Pruebas de silver (PySpark 3.5.4, igual que Glue 5)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17" # Spark 3.5 corre sobre Java 17
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11" # misma versión que Glue 5
+      - name: Instalar PySpark
+        run: python -m pip install pyspark==3.5.4
+      - name: Correr las pruebas
+        env:
+          PYTHONPATH: etl/tests/stubs # awsglue falso: la librería real solo existe dentro de Glue
+        run: |
+          python etl/tests/test_silver_transformaciones.py
+          python etl/tests/test_silver_integral.py
+
+  terraform:
+    name: Terraform (formato y validación, sin AWS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.15.9"
+          terraform_wrapper: false
+      - name: Formato (terraform fmt)
+        run: terraform fmt -check -recursive -diff infra
+      # -backend=false: no se conecta al estado en S3 ni necesita credenciales.
+      # Los proveedores salen del .terraform.lock.hcl, así que son las mismas versiones que en local.
+      - name: Validar infra/
+        working-directory: infra
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: Validar infra/bootstrap/
+        working-directory: infra/bootstrap
+        run: terraform init -backend=false -input=false && terraform validate

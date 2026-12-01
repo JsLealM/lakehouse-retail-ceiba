@@ -9,7 +9,12 @@ locals {
   jobs = {
     job_extract_neon     = { "--secret_oltp" = "${var.proyecto}/neon-oltp" }
     job_load_bronze      = { "--lote" = "full", "--config" = "s3://${var.artifacts_bucket}/scripts/config/fuentes_bronze.json" }
-    job_transform_silver = { "--lote" = "full" }
+    job_transform_silver = {
+      "--lote"           = "full"
+      "--config"         = "s3://${var.artifacts_bucket}/scripts/config/reglas_silver.json"
+      "--fuentes"        = "s3://${var.artifacts_bucket}/scripts/config/fuentes_bronze.json"
+      "--extra-py-files" = "s3://${var.artifacts_bucket}/scripts/lib/silver_transformaciones.py"
+    }
     job_transform_gold   = { "--lote" = "full" }
     job_load_serving     = { "--secret_dw" = "${var.proyecto}/neon-dw" }
   }
@@ -24,6 +29,20 @@ resource "aws_s3_object" "config_bronze" {
   key    = "scripts/config/fuentes_bronze.json"
   source = "${path.root}/../etl/config/fuentes_bronze.json"
   etag   = filemd5("${path.root}/../etl/config/fuentes_bronze.json")
+}
+
+resource "aws_s3_object" "config_silver" {
+  bucket = var.artifacts_bucket
+  key    = "scripts/config/reglas_silver.json"
+  source = "${path.root}/../etl/config/reglas_silver.json"
+  etag   = filemd5("${path.root}/../etl/config/reglas_silver.json")
+}
+
+resource "aws_s3_object" "modulo_silver" {
+  bucket = var.artifacts_bucket
+  key    = "scripts/lib/silver_transformaciones.py"
+  source = "${path.root}/../etl/silver_transformaciones.py"
+  etag   = filemd5("${path.root}/../etl/silver_transformaciones.py")
 }
 
 resource "aws_s3_object" "script" {

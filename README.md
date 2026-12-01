@@ -74,7 +74,7 @@ aws glue start-crawler --name ceiba-crawler-landing    # también ceiba-crawler-
 
 - **Catálogos:** en landing el `.xlsx` original está junto a su `.csv`. El crawler lo excluye, pero Athena lee todos los archivos de la carpeta, así que se cuenta solo el `.csv`.
 - **Festivos:** todas sus columnas son texto y el crawler no detecta el encabezado (columnas `col0`, `col1`, `col2`); el encabezado se descarta en el conteo. Silver lee el CSV directo de S3 y no le afecta.
-- **Clientes en bronze:** los de `lote_01` (snake_case) y `lote_02` (camelCase) comparten carpeta con columnas distintas, y el crawler los separa en `lote_lote_01` y `lote_lote_02` (ver nota en la #9).
+- **Clientes en bronze:** los de `lote_01` (CSV, snake_case) y `lote_02` (JSON, camelCase) tienen columnas distintas, así que van en fuentes distintas (`fuente=clientes` y `fuente=clientes_json`) y el crawler crea una tabla para cada una: `fuente_clientes` y `fuente_clientes_json`. Si compartieran carpeta, el crawler no podría juntarlas en una sola tabla.
 
 ## API del tablero
 

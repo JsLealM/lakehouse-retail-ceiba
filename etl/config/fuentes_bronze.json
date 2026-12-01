@@ -18,7 +18,7 @@
   {"lote": "lote_01", "archivo": "pagos_factura.csv", "fuente": "pagos_factura", "tabla": "pago_factura", "formato": "csv", "sep": ",", "encoding": "UTF-8"},
   {"lote": "lote_01", "archivo": "clientes.csv", "fuente": "clientes", "tabla": "cliente", "formato": "csv", "sep": ",", "encoding": "UTF-8"},
   {"lote": "lote_02", "archivo": "ventas.jsonl", "fuente": "ventas", "tabla": "factura", "formato": "json"},
-  {"lote": "lote_02", "archivo": "clientes.jsonl", "fuente": "clientes", "tabla": "cliente", "formato": "json"},
+  {"lote": "lote_02", "archivo": "clientes.jsonl", "fuente": "clientes_json", "tabla": "cliente", "formato": "json"},
   {"lote": "lote_03", "archivo": "VENTAS_SEP2026.csv", "fuente": "ventas_sep2026", "tabla": "factura", "formato": "csv", "sep": ";", "encoding": "UTF-8"},
   {"lote": "lote_03", "archivo": "DETALLE_SEP2026.csv", "fuente": "detalle_sep2026", "tabla": "detalle_factura", "formato": "csv", "sep": ";", "encoding": "UTF-8"},
   {"lote": "lote_03", "archivo": "PAGOS_SEP2026.csv", "fuente": "pagos_sep2026", "tabla": "pago_factura", "formato": "csv", "sep": ";", "encoding": "UTF-8"},

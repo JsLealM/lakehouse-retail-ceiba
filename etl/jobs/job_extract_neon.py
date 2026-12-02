@@ -65,6 +65,7 @@ CONSULTAS_ESPECIALES = {
 }
 
 # Las funciones registran sus etapas sin exponer las credenciales en los logs.
+# Obtiene y decodifica el secreto de conexión a Neon OLTP.
 def leer_credenciales_neon(secret):
     logger.info("leer_credenciales_neon: inicio")
     try:
@@ -77,6 +78,7 @@ def leer_credenciales_neon(secret):
     return cred
 
 
+# Consulta el mínimo y máximo de numero para dividir una lectura JDBC.
 def calcular_limites_particion(tabla, opciones_jdbc):
     logger.info(f"calcular_limites_particion: inicio tabla={tabla}")
     try:
@@ -90,6 +92,7 @@ def calcular_limites_particion(tabla, opciones_jdbc):
     return limites
 
 
+# Prepara la lectura JDBC de una tabla, usando particiones para las tablas grandes.
 def leer_tabla_neon(tabla, opciones_jdbc):
     logger.info(f"leer_tabla_neon: inicio tabla={tabla}")
     try:
@@ -109,6 +112,7 @@ def leer_tabla_neon(tabla, opciones_jdbc):
     return df
 
 
+# Escribe la tabla en landing, particionada por fecha de ingesta en Colombia.
 def escribir_parquet_landing(df, tabla):
     destino = f"{raiz}/landing/fuente=neon_{tabla}/"
     logger.info(f"escribir_parquet_landing: inicio tabla={tabla} destino={destino}")
@@ -122,9 +126,11 @@ def escribir_parquet_landing(df, tabla):
     logger.info(f"escribir_parquet_landing: ok tabla={tabla}")
 
 
+# Coordina la extracción inicial y confirma la ejecución de Glue.
 def main():
     logger.info("main: inicio extracción Neon")
     try:
+        # Paso 1. Obtener el secreto y preparar la conexión JDBC cifrada.
         cred = leer_credenciales_neon(args["secret_oltp"])
         opciones_jdbc = {
             "url": f"jdbc:postgresql://{cred['host']}:{cred['port']}/{cred['dbname']}?sslmode=require",
@@ -133,9 +139,11 @@ def main():
         }
         # Solo se reemplazan las particiones de fecha escritas en esta corrida.
         spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+        # Paso 2. Leer cada tabla y guardar su copia en landing.
         for tabla in TABLAS:
             df = leer_tabla_neon(tabla, opciones_jdbc)
             escribir_parquet_landing(df, tabla)
+        # Paso 3. Confirmar la ejecución cuando todas las tablas terminaron.
         job.commit()
     except Exception as e:
         logger.error(f"main: fallo extracción Neon: {e}")

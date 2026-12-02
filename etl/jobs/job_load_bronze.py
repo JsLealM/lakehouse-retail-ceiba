@@ -47,6 +47,7 @@ job.init(args["JOB_NAME"], args)
 logger = glueContext.get_logger()
 
 # Leer el catálogo externo y rechazar lotes sin fuentes antes de escribir datos.
+# Selecciona en el JSON las fuentes correspondientes al lote solicitado.
 def leer_fuentes_config(lote):
     logger.info(f"leer_fuentes_config: inicio lote={lote}")
     try:
@@ -61,6 +62,7 @@ def leer_fuentes_config(lote):
     return fuentes
 
 
+# Lee una fuente de landing según el formato, separador y codificación configurados.
 def leer_fuente_landing(spec):
     logger.info(f"leer_fuente_landing: inicio fuente={spec['fuente']}")
     try:
@@ -80,6 +82,7 @@ def leer_fuente_landing(spec):
     return df
 
 
+# Cuenta las filas de entrada para compararlas con el resultado de bronze.
 def contar_filas_landing(df, spec):
     logger.info(f"contar_filas_landing: inicio fuente={spec['fuente']}")
     try:
@@ -91,6 +94,7 @@ def contar_filas_landing(df, spec):
     return filas
 
 
+# Agrega el hash y las columnas de origen, fuente, lote y fecha de ingesta.
 def agregar_columnas_control(df, spec, lote):
     logger.info(f"agregar_columnas_control: inicio fuente={spec['fuente']}")
     try:
@@ -109,6 +113,7 @@ def agregar_columnas_control(df, spec, lote):
     return resultado
 
 
+# Reemplaza el Parquet de la fuente y el lote en bronze.
 def escribir_parquet_bronze(df, spec, lote):
     destino = f"{raiz}/bronze/{spec['tabla']}/fuente={spec['fuente']}/lote={lote}/"
     logger.info(f"escribir_parquet_bronze: inicio fuente={spec['fuente']} destino={destino}")
@@ -120,6 +125,7 @@ def escribir_parquet_bronze(df, spec, lote):
     logger.info(f"escribir_parquet_bronze: ok fuente={spec['fuente']}")
 
 
+# Comprueba los conteos y las columnas de control de la salida escrita.
 def validar_conteo_bronze(spec, filas_landing, lote):
     logger.info(f"validar_conteo_bronze: inicio fuente={spec['fuente']}")
     try:
@@ -136,16 +142,21 @@ def validar_conteo_bronze(spec, filas_landing, lote):
     logger.info(f"validar_conteo_bronze: ok fuente={spec['fuente']}")
 
 
+# Procesa cada fuente del lote y confirma la ejecución de Glue.
 def main():
     logger.info(f"main: inicio lote={lote}")
     try:
+        # Paso 1. Consultar el catálogo de fuentes del lote.
         fuentes = leer_fuentes_config(lote)
         for spec in fuentes:
+            # Paso 2. Leer y contar la fuente original de landing.
             df = leer_fuente_landing(spec)
             filas_landing = contar_filas_landing(df, spec)
+            # Paso 3. Añadir trazabilidad, escribir bronze y comparar los conteos.
             df_bronze = agregar_columnas_control(df, spec, lote)
             escribir_parquet_bronze(df_bronze, spec, lote)
             validar_conteo_bronze(spec, filas_landing, lote)
+        # Paso 4. Confirmar la ejecución tras validar todas las fuentes.
         job.commit()
     except Exception as e:
         logger.error(f"main: fallo lote={lote}: {e}")

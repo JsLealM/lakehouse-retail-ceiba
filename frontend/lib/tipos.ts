@@ -34,8 +34,8 @@ export interface Tienda {
 export interface Resumen {
   ventaNeta: number;
   facturas: number;
-  ticketPromedio: number;
-  unidadesPorTicket: number;
+  ticketPromedio: number | null; // null si no hay facturas
+  unidadesPorTicket: number | null;
 }
 
 // GET /kpis/ranking

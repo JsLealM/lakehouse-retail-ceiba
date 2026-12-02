@@ -28,6 +28,29 @@ import type {
   Tienda,
 } from "./tipos";
 
+// Dirección de la API. Se puede cambiar con la variable NEXT_PUBLIC_API_URL al compilar.
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "https://pgbulkwknl.execute-api.us-east-2.amazonaws.com";
+
+// GET /kpis/resumen con datos reales. El periodo "2026-07" se manda como desde/hasta del mes.
+export async function obtenerResumenReal(f: Filtros, signal?: AbortSignal): Promise<Resumen> {
+  const [anio, mes] = f.periodo.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  const params = new URLSearchParams({
+    desde: `${f.periodo}-01`,
+    hasta: `${f.periodo}-${String(ultimoDia).padStart(2, "0")}`,
+  });
+  const respuesta = await fetch(`${API_URL}/kpis/resumen?${params}`, { signal });
+  if (!respuesta.ok) throw new Error(`La API respondió ${respuesta.status}`);
+  const datos = await respuesta.json();
+  return {
+    ventaNeta: datos.ventaNeta,
+    facturas: datos.facturas,
+    ticketPromedio: datos.ticketPromedio,
+    unidadesPorTicket: datos.unidadesPorTicket,
+  };
+}
+
 const factorPeriodo = (f: Filtros) => PERIODOS.find((p) => p.valor === f.periodo)?.factor ?? 1;
 
 export function tiendasFiltradas(f: Filtros): Tienda[] {

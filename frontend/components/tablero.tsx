@@ -10,11 +10,12 @@ import {
   obtenerProductos,
   obtenerRanking,
   obtenerResumen,
+  obtenerResumenReal,
   obtenerTiendasAbiertas,
   opciones,
 } from "@/lib/api";
 import { entero, pesos, pesosCortos, porcentaje, unDecimal } from "@/lib/formato";
-import type { Filtros, Rol } from "@/lib/tipos";
+import type { Filtros, Resumen, Rol } from "@/lib/tipos";
 import {
   BarrasHorizontales,
   Dona,
@@ -61,12 +62,45 @@ const SEMAFORO = {
   rojo: { texto: "text-red-700", barra: "bg-red-600", etiqueta: "Va lejos" },
 } as const;
 
+type EstadoApi = "ejemplo" | "cargando" | "ok" | "error";
+
 export default function Tablero() {
   const [rol, setRol] = useState<Rol>("general");
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_INICIALES);
   const [porM2, setPorM2] = useState(false);
   const [festivos, setFestivos] = useState(false);
   const [hora, setHora] = useState<string | null>(null);
+  // Respuesta de la API para un periodo; resumen null = la consulta falló.
+  const [respuestaApi, setRespuestaApi] = useState<{ periodo: string; resumen: Resumen | null } | null>(null);
+
+  // El resumen (P1) usa la API real cuando se ven todas las tiendas del país. Los filtros de zona,
+  // departamento, formato y canal, y las vistas de zona y tienda, siguen con datos de ejemplo.
+  const usaApi =
+    rol === "general" &&
+    filtros.zona === "Todas" &&
+    filtros.departamento === "Todos" &&
+    filtros.formato === "Todos" &&
+    filtros.canal === "Todos";
+  const periodo = filtros.periodo;
+
+  useEffect(() => {
+    if (!usaApi) return;
+    const control = new AbortController();
+    obtenerResumenReal({ ...FILTROS_INICIALES, periodo }, control.signal)
+      .then((resumen) => setRespuestaApi({ periodo, resumen }))
+      .catch((e) => {
+        if (e.name !== "AbortError") setRespuestaApi({ periodo, resumen: null });
+      });
+    return () => control.abort();
+  }, [usaApi, periodo]);
+
+  const estadoApi: EstadoApi = !usaApi
+    ? "ejemplo"
+    : respuestaApi?.periodo !== periodo
+      ? "cargando"
+      : respuestaApi.resumen
+        ? "ok"
+        : "error";
 
   // La hora se calcula en el navegador para que coincida con la del usuario.
   useEffect(() => {
@@ -104,6 +138,18 @@ export default function Tablero() {
     [filtros, festivos, rol],
   );
 
+  // Mientras la API responde no se muestra nada (así no se confunde el ejemplo con lo real).
+  // Si la API falla, se vuelve al ejemplo y se avisa.
+  const resumen = estadoApi === "cargando" ? null : estadoApi === "ok" ? respuestaApi!.resumen : datos.resumen;
+  const notaResumen =
+    estadoApi === "ok"
+      ? "datos reales"
+      : estadoApi === "error"
+        ? "no se pudo consultar la API, se muestran datos de ejemplo"
+        : estadoApi === "cargando"
+          ? "consultando la API…"
+          : "datos de ejemplo (la API real aplica a todo el país, sin filtros)";
+
   const tiendasAbiertas = hora ? obtenerTiendasAbiertas(filtros, hora) : [];
   const abiertas = tiendasAbiertas.filter((t) => t.abierta).length;
 
@@ -133,7 +179,7 @@ export default function Tablero() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Tablero de ventas Ceiba</h1>
           <p className="text-sm text-slate-600">
-            {alcance} · Prototipo con <strong>datos de ejemplo</strong>
+            {alcance} · Prototipo: el resumen usa <strong>datos reales</strong>, lo demás <strong>datos de ejemplo</strong>
           </p>
         </div>
         <div
@@ -253,20 +299,22 @@ export default function Tablero() {
           {/* P1 · GET /kpis/resumen */}
           <section aria-label="Indicadores principales" className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <Indicador nombre="Venta neta" valor={pesosCortos(datos.resumen.ventaNeta)} nota="Sin IVA" />
-              <Indicador nombre="Facturas" valor={entero(datos.resumen.facturas)} nota="Número de facturas" />
+              <Indicador nombre="Venta neta" valor={resumen ? pesosCortos(resumen.ventaNeta) : "…"} nota="Sin IVA" />
+              <Indicador nombre="Facturas" valor={resumen ? entero(resumen.facturas) : "…"} nota="Número de facturas" />
               <Indicador
                 nombre="Ticket promedio"
-                valor={pesos(datos.resumen.ticketPromedio)}
+                valor={resumen ? (resumen.ticketPromedio == null ? "—" : pesos(resumen.ticketPromedio)) : "…"}
                 nota="Venta neta ÷ facturas"
               />
               <Indicador
                 nombre="Unidades por ticket"
-                valor={unDecimal(datos.resumen.unidadesPorTicket)}
+                valor={resumen ? (resumen.unidadesPorTicket == null ? "—" : unDecimal(resumen.unidadesPorTicket)) : "…"}
                 nota="Promedio de unidades"
               />
             </div>
-            <code className="text-xs text-slate-500">P1 · GET /kpis/resumen</code>
+            <code className="text-xs text-slate-500">
+              P1 · GET /kpis/resumen · {notaResumen}
+            </code>
           </section>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

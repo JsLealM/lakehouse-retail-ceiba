@@ -1,0 +1,12 @@
+{
+  "version": "2.0",
+  "rawPath": "/kpis/tiendas-abiertas",
+  "rawQueryString": "",
+  "queryStringParameters": {},
+  "requestContext": {
+    "http": {
+      "method": "GET",
+      "path": "/kpis/tiendas-abiertas"
+    }
+  }
+}

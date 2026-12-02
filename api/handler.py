@@ -12,13 +12,14 @@ Endpoints:
     GET /kpis/resumen   venta neta, facturas, ticket promedio y unidades por ticket
     GET /kpis/ranking   top de tiendas por venta neta o por venta por m2 (orden, limite)
     GET /kpis/mapa      un punto por municipio: venta neta, número de tiendas y coordenadas
+    GET /kpis/tiendas-abiertas   qué tiendas están abiertas ahora (hora de Bogotá)
 """
 
 import json
 import logging
 import os
 import re
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import psycopg
@@ -41,6 +42,9 @@ FILTROS_TEXTO = ("zona", "departamento", "formato", "canal")
 
 # Parámetros que solo acepta una ruta (el resto de rutas los rechaza con 400).
 PARAMETROS_EXTRA = {"/kpis/ranking": ("orden", "limite")}
+# Filtros que una ruta NO usa: se rechazan con 400 en vez de ignorarlos en silencio.
+# Tiendas abiertas es una foto de "ahora": no tiene rango de fechas ni canal.
+PARAMETROS_NO_APLICAN = {"/kpis/tiendas-abiertas": ("desde", "hasta", "canal")}
 # Orden permitido -> columna del SQL. El texto del usuario nunca entra al SQL.
 ORDEN_RANKING = {"ventaNeta": "venta_neta", "ventaPorM2": "venta_por_m2"}
 LIMITE_RANKING = 10
@@ -130,7 +134,7 @@ def _a_json(valor):
     raise TypeError(f"Tipo no serializable: {type(valor).__name__}")
 
 
-def leer_filtros(parametros, extras=()):
+def leer_filtros(parametros, extras=(), no_aplican=()):
     """Valida los parámetros de la URL. Lanza ErrorDeParametros si algo no cuadra."""
     parametros = parametros or {}
     filtros = {}
@@ -168,7 +172,8 @@ def leer_filtros(parametros, extras=()):
             raise ErrorDeParametros(f"'limite' debe estar entre 1 y {LIMITE_MAXIMO}")
         filtros["limite"] = limite
 
-    desconocidos = set(parametros) - {"desde", "hasta", *FILTROS_TEXTO, *extras}
+    permitidos = {"desde", "hasta", *FILTROS_TEXTO, *extras} - set(no_aplican)
+    desconocidos = set(parametros) - permitidos
     if desconocidos:
         raise ErrorDeParametros(f"Parámetros no reconocidos: {', '.join(sorted(desconocidos))}")
 
@@ -314,10 +319,78 @@ def kpis_mapa(filtros):
     }
 
 
+# "Ahora" se calcula en la base con la hora de Bogotá: la Lambda corre en UTC y el dw
+# no guarda zona horaria. Regla de Johan: sin horas y no 24 h = cerrada ese día.
+# Si hay un horario que cruza la medianoche (cierre < apertura), abre hasta el cierre del día siguiente.
+SQL_TIENDAS_ABIERTAS = """
+    WITH ahora AS (SELECT now() AT TIME ZONE 'America/Bogota' AS ts)
+    SELECT t.cod_tienda,
+           t.municipio,
+           h.es_24h,
+           h.hora_apertura,
+           h.hora_cierre,
+           CASE
+               WHEN h.es_24h THEN true
+               WHEN h.hora_apertura IS NULL THEN false
+               WHEN h.hora_apertura <= h.hora_cierre
+                   THEN ahora.ts::time >= h.hora_apertura AND ahora.ts::time < h.hora_cierre
+               ELSE ahora.ts::time >= h.hora_apertura OR ahora.ts::time < h.hora_cierre
+           END AS abierta,
+           ahora.ts
+    FROM dw.dim_tienda t
+    CROSS JOIN ahora
+    LEFT JOIN LATERAL (
+        SELECT es_24h, hora_apertura, hora_cierre
+        FROM dw.dim_tienda_horario
+        WHERE tienda_sk = t.tienda_sk
+          AND dia_semana = EXTRACT(ISODOW FROM ahora.ts)::int
+          AND vigente_desde <= ahora.ts::date
+          AND (vigente_hasta IS NULL OR vigente_hasta >= ahora.ts::date)
+        ORDER BY vigente_desde DESC
+        LIMIT 1
+    ) h ON true
+    {where}
+    ORDER BY t.cod_tienda
+"""
+
+
+def _texto_horario(es_24h, apertura, cierre):
+    if es_24h:
+        return "24 horas"
+    if apertura is None:
+        return "Cerrada hoy"
+    return f"{apertura:%H:%M} – {cierre:%H:%M}"
+
+
+def kpis_tiendas_abiertas(filtros):
+    where, params = condiciones_sql(filtros)
+    filas = consultar(SQL_TIENDAS_ABIERTAS.format(where=where), params, todas=True)
+
+    tiendas = [
+        {
+            "tienda": cod_tienda,
+            "municipio": municipio,
+            "horario": _texto_horario(es_24h, apertura, cierre),
+            "abierta": bool(abierta),
+        }
+        for cod_tienda, municipio, es_24h, apertura, cierre, abierta, _ in filas
+    ]
+    ahora = filas[0][6] if filas else datetime.now()
+    abiertas = sum(1 for x in tiendas if x["abierta"])
+    return {
+        "filtros": filtros,
+        "horaBogota": f"{ahora:%H:%M}",
+        "abiertas": abiertas,
+        "cerradas": len(tiendas) - abiertas,
+        "tiendas": tiendas,
+    }
+
+
 RUTAS = {
     "/kpis/resumen": kpis_resumen,
     "/kpis/ranking": kpis_ranking,
     "/kpis/mapa": kpis_mapa,
+    "/kpis/tiendas-abiertas": kpis_tiendas_abiertas,
 }
 
 
@@ -332,7 +405,11 @@ def handler(event, context):
         return respuesta(405, {"error": "Solo se admite GET"})
 
     try:
-        filtros = leer_filtros(event.get("queryStringParameters"), PARAMETROS_EXTRA.get(ruta, ()))
+        filtros = leer_filtros(
+            event.get("queryStringParameters"),
+            PARAMETROS_EXTRA.get(ruta, ()),
+            PARAMETROS_NO_APLICAN.get(ruta, ()),
+        )
         return respuesta(200, funcion(filtros))
     except ErrorDeParametros as e:
         return respuesta(400, {"error": str(e)})

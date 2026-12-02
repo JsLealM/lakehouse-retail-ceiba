@@ -301,3 +301,58 @@ def test_mapa_no_acepta_orden_ni_limite(conexion_mapa):
 def test_mapa_sin_ventas_devuelve_lista_vacia(monkeypatch):
     monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, []))
     assert cuerpo(handler.handler(evento("/kpis/mapa"), None))["municipios"] == []
+
+
+# --- /kpis/tiendas-abiertas ----------------------------------------------------------------------
+
+from datetime import datetime, time  # noqa: E402
+
+AHORA_BOGOTA = datetime(2026, 12, 2, 10, 30)
+
+
+@pytest.fixture
+def conexion_abiertas(monkeypatch):
+    # (cod_tienda, municipio, es_24h, hora_apertura, hora_cierre, abierta, ahora)
+    filas = [
+        ("BOG001", "Bogotá", False, time(8, 0), time(20, 0), True, AHORA_BOGOTA),
+        ("BOG002", "Bogotá", True, None, None, True, AHORA_BOGOTA),
+        ("MED001", "Medellín", False, time(12, 0), time(20, 0), False, AHORA_BOGOTA),
+        ("CAL001", "Cali", False, None, None, False, AHORA_BOGOTA),  # sin horas y no 24 h = cerrada
+        ("SOA001", "Soacha", None, None, None, False, AHORA_BOGOTA),  # sin horario vigente hoy
+    ]
+    con = ConexionFalsa(None, filas)
+    monkeypatch.setattr(handler, "_conexion", con)
+    return con
+
+
+def test_tiendas_abiertas_devuelve_estado_horario_y_conteos(conexion_abiertas):
+    r = handler.handler(evento("/kpis/tiendas-abiertas"), None)
+    assert r["statusCode"] == 200
+    c = cuerpo(r)
+    assert c["horaBogota"] == "10:30"
+    assert (c["abiertas"], c["cerradas"]) == (2, 3)
+    assert [t["horario"] for t in c["tiendas"]] == [
+        "08:00 – 20:00", "24 horas", "12:00 – 20:00", "Cerrada hoy", "Cerrada hoy",
+    ]
+    assert [t["abierta"] for t in c["tiendas"]] == [True, True, False, False, False]
+
+
+def test_tiendas_abiertas_usa_hora_de_bogota_en_la_base(conexion_abiertas):
+    handler.handler(evento("/kpis/tiendas-abiertas", params={"zona": "Andina"}), None)
+    sql, params = conexion_abiertas.cursor_falso.ejecutado[-1]
+    assert "America/Bogota" in sql
+    assert "Andina" not in sql and params == ["Andina", "Andina"]
+
+
+@pytest.mark.parametrize("param", ["desde", "hasta", "canal", "limite"])
+def test_tiendas_abiertas_rechaza_filtros_que_no_aplican(conexion_abiertas, param):
+    valor = "2026-07-01" if param in ("desde", "hasta") else "5"
+    r = handler.handler(evento("/kpis/tiendas-abiertas", params={param: valor}), None)
+    assert r["statusCode"] == 400
+    assert conexion_abiertas.cursor_falso.ejecutado == []
+
+
+def test_tiendas_abiertas_sin_tiendas_devuelve_ceros(monkeypatch):
+    monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, []))
+    c = cuerpo(handler.handler(evento("/kpis/tiendas-abiertas"), None))
+    assert (c["abiertas"], c["cerradas"], c["tiendas"]) == (0, 0, [])

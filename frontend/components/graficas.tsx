@@ -42,16 +42,22 @@ export function Indicador({ nombre, valor, nota }: { nombre: string; valor: stri
 export function BarrasHorizontales({
   filas,
   formatear,
-  colorClase = "bg-blue-600",
+  colorClase = "bg-violet-400",
+  semaforo = false,
 }: {
   filas: { etiqueta: string; detalle?: string; valor: number }[];
   formatear: (v: number) => string;
   colorClase?: string;
+  semaforo?: boolean; // true: verde las que más venden, rojo las que menos
 }) {
   const max = Math.max(...filas.map((f) => f.valor), 1);
+  const orden = [...filas].sort((a, b) => b.valor - a.valor).map((f) => f.etiqueta);
   return (
     <ul className="flex flex-col gap-2">
-      {filas.map((f) => (
+      {filas.map((f) => {
+        const pos = orden.indexOf(f.etiqueta);
+        const fondo = semaforo ? ESCALA[2 - Math.floor((pos * 3) / filas.length)] : undefined;
+        return (
         <li key={f.etiqueta} className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-3 text-sm">
           <span className="truncate text-slate-700" title={f.detalle ?? f.etiqueta}>
             {f.etiqueta}
@@ -59,18 +65,19 @@ export function BarrasHorizontales({
           </span>
           <span className="h-3.5 rounded bg-slate-100">
             <span
-              className={`block h-3.5 rounded ${colorClase}`}
-              style={{ width: `${(f.valor / max) * 100}%` }}
+              className={`block h-3.5 rounded ${semaforo ? "" : colorClase}`}
+              style={{ width: `${(f.valor / max) * 100}%`, background: fondo }}
             />
           </span>
           <span className="w-24 text-right tabular-nums text-slate-700">{formatear(f.valor)}</span>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
 
-const COLORES_DONA = ["#2563eb", "#ea580c", "#94a3b8", "#0d9488"];
+const COLORES_DONA = ["#7c3aed", "#a78bfa", "#c4b5fd", "#ddd6fe"];
 
 export function Dona({ partes }: { partes: { nombre: string; valor: number }[] }) {
   const total = partes.reduce((s, p) => s + p.valor, 0) || 1;
@@ -110,19 +117,19 @@ export function Dona({ partes }: { partes: { nombre: string; valor: number }[] }
   );
 }
 
-// Escala de azules: de claro (menos venta) a oscuro (más venta).
-export const ESCALA = ["#dbeafe", "#93c5fd", "#60a5fa", "#2563eb", "#1e3a8a"];
+// Semáforo de ventas: rojo vende menos, amarillo medio, verde vende más.
+export const ESCALA = ["#f87171", "#facc15", "#4ade80"];
 export const colorEscala = (proporcion: number) =>
   ESCALA[Math.min(ESCALA.length - 1, Math.floor(proporcion * ESCALA.length))];
 
 export function LeyendaEscala() {
   return (
     <div className="flex items-center gap-1.5 text-xs text-slate-500">
-      <span>Menos</span>
+      <span>Menos ventas</span>
       {ESCALA.map((c) => (
         <span key={c} className="h-3 w-6" style={{ background: c }} />
       ))}
-      <span>Más</span>
+      <span>Más ventas</span>
     </div>
   );
 }

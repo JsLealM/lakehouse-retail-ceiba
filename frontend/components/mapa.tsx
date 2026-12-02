@@ -31,7 +31,7 @@ export default function Mapa({ puntos }: { puntos: FilaMapa[] }) {
             center={[p.lat, p.lng]}
             radius={6 + 16 * Math.sqrt(proporcion)}
             pathOptions={{
-              color: "#1e3a8a",
+              color: "#ffffff",
               weight: 1,
               fillColor: colorEscala(proporcion),
               fillOpacity: 0.85,

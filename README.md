@@ -116,7 +116,7 @@ flowchart LR
 | `job_load_bronze` | Lee cada fuente del lote según `fuentes_bronze.json`, agrega las columnas de control y valida que landing y bronze tengan las mismas filas. |
 | `job_transform_silver` | Reconstruye silver con todos los lotes completos de bronze aplicando las reglas de `reglas_silver.json`. Reejecutarlo da el mismo resultado. |
 | `job_transform_gold` | Construye dimensiones, hechos y agregados. |
-| `job_load_serving` | Carga gold en Neon `dw`. |
+| `job_load_serving` | Lee de gold las 11 tablas del tablero, vacía Neon `dw` con un solo `TRUNCATE`, las recarga (dimensiones primero) y comprueba que los conteos sean iguales a gold. |
 
 Todos los jobs siguen el mismo estilo: funciones con nombre de verbo + objeto, un log al inicio y al final de cada función, `logger.error` + `raise` ante un error (Glue marca el job como fallido) y parámetros recibidos con `getResolvedOptions`, sin valores fijos en el código.
 
@@ -231,7 +231,7 @@ El [tablero](https://frontend-gold-iota-64.vercel.app) tiene tres vistas (gerent
 | P7 | ¿Se cumple la meta de venta? | `GET /kpis/metas` |
 | P8 | ¿Qué productos y marcas se venden más? | `GET /kpis/productos` |
 
-La API es un **HTTP API de API Gateway** con una Lambda en Python (`ceiba-api-kpis`) que valida cada parámetro y usa **consultas parametrizadas**, así que lo que escribe el usuario nunca se ejecuta como SQL. Tiene CORS limitado al dominio del tablero y un límite de 20 peticiones por segundo. Detalle en [`api/README.md`](api/README.md); diseño de las preguntas en [`docs/diseno/preguntas_negocio.md`](docs/diseno/preguntas_negocio.md).
+La API es un **HTTP API de API Gateway** con una Lambda en Python (`ceiba-api-kpis`) que valida cada parámetro y usa **consultas parametrizadas**, así que lo que escribe el usuario nunca se ejecuta como SQL. Tiene CORS limitado al dominio del tablero y un límite de 20 peticiones por segundo. `GET /kpis/resumen` ya responde con los datos reales cargados por `job_load_serving`: julio de 2026 da 5 156 299 832 de venta neta en 39 435 facturas ([evidencia](docs/evidencias/avance2/21-load-serving-neon-dw.md)). Detalle en [`api/README.md`](api/README.md); diseño de las preguntas en [`docs/diseno/preguntas_negocio.md`](docs/diseno/preguntas_negocio.md).
 
 ## Calidad de datos
 
@@ -293,6 +293,9 @@ Glue cobra 0,44 USD por DPU-hora. Con 2 workers G.1X:
 | `job_extract_neon` (carga full desde Neon) | 133 s | 0,033 USD |
 | `job_load_bronze` (carga full) | 110 s | 0,027 USD |
 | `job_load_bronze` (un lote) | 75 a 110 s | 0,02 a 0,03 USD |
+| `job_transform_silver` (full + lotes 1 y 2) | 299 s | 0,073 USD |
+| `job_transform_gold` | 195 s | 0,048 USD |
+| `job_load_serving` (11 tablas a Neon `dw`) | 130 s | 0,032 USD |
 | Crawler (mínimo facturable de 10 min) | — | ≈ 0,07 USD |
 | Conteos de landing y bronze en Athena (≈ 64 MB) | — | < 0,001 USD |
 
@@ -360,8 +363,9 @@ terraform destroy
 | Silver | ✅ 17 tablas; conteos validados contra bronze |
 | CI y protección de `main` | ✅ Activo |
 | Gold | ✅ 14 tablas; conteos validados contra silver |
-| Carga a Neon `dw` | 🔄 En desarrollo |
-| API y tablero | 🔄 Primer endpoint en AWS; tablero con datos de ejemplo |
+| Carga a Neon `dw` | ✅ 11 tablas (733 315 filas); conteos iguales a gold |
+| API | ✅ `/kpis/resumen` con datos reales; 🔄 resto de endpoints |
+| Tablero | 🔄 Publicado con datos de ejemplo; falta conectarlo a la API |
 | Step Functions y lote 3 | ⏳ Pendiente |
 
 | Hito | Fecha |

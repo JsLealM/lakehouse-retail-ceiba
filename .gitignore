@@ -43,3 +43,6 @@ out/
 
 # Configuración local del backend de Terraform (se genera con el bootstrap)
 backend.hcl
+
+# skills
+.agents/

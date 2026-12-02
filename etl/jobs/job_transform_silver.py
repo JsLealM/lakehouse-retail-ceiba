@@ -13,6 +13,7 @@ from silver_transformaciones import (leer_configuracion_json, leer_fuente_bronze
     preparar_particiones_silver, escribir_parquet_silver)
 
 
+# Comprueba qué lotes de bronze están completos y no tienen huecos.
 def seleccionar_lotes_disponibles(spark, raiz, pedido, fuentes, reglas, logger):
     """Silver usa todos los lotes completos que haya en bronze; el pedido solo debe existir."""
     logger.info(f"seleccionar_lotes_disponibles: inicio lote={pedido}")
@@ -45,18 +46,22 @@ def seleccionar_lotes_disponibles(spark, raiz, pedido, fuentes, reglas, logger):
         raise
 
 
+# Reconstruye las tablas transaccionales y los catálogos de silver desde bronze.
 def transformar_tablas(spark, raiz, pedido, fuentes, reglas, logger):
     logger.info(f"transformar_tablas: inicio lote={pedido}")
     try:
+        # Paso 1. Cargar DIVIPOLA y determinar los lotes completos de bronze.
         catalogo = [f for f in fuentes if f["lote"] == "catalogos" and f["tabla"] == "divipola_geografia"]
         if len(catalogo) != 1:
             raise ValueError("La configuración debe contener un catálogo DIVIPOLA")
         divipola = leer_fuente_bronze(spark, raiz, catalogo[0], logger)
         lotes = [] if pedido == "catalogos" else seleccionar_lotes_disponibles(spark, raiz, pedido, fuentes, reglas, logger)
+        # Paso 2. Transformar las fuentes transaccionales de todos los lotes disponibles.
         tablas = {}
         for lote in lotes:
             for tabla, df in procesar_lote_transaccional(spark, raiz, lote, fuentes, reglas, divipola, logger).items():
                 tablas.setdefault(tabla, []).append((lote, df))
+        # Paso 3. Reconciliar versiones, preparar particiones y registrar los conteos.
         resultado = {}
         for tabla, versiones in tablas.items():
             total = sum(df.count() for _, df in versiones)
@@ -65,6 +70,7 @@ def transformar_tablas(spark, raiz, pedido, fuentes, reglas, logger):
             cantidad = salida.count()
             logger.info(f"transformar_tablas: tabla={tabla} antes={total} despues={cantidad}")
             resultado[tabla] = salida
+        # Paso 4. Normalizar, deduplicar y particionar cada catálogo.
         for spec in (f for f in fuentes if f["lote"] == "catalogos"):
             tabla = spec["tabla"]
             df_catalogo = normalizar_catalogo_bronze(leer_fuente_bronze(spark, raiz, spec, logger), tabla, reglas, logger)
@@ -80,7 +86,9 @@ def transformar_tablas(spark, raiz, pedido, fuentes, reglas, logger):
     return resultado
 
 
+# Inicializa Glue, carga reglas, reconstruye silver y libera los datos persistidos.
 def main():
+    # Paso 1. Leer parámetros y preparar el contexto de Glue.
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "lote", "config", "fuentes"])
     contexto = GlueContext(SparkContext.getOrCreate())
     spark = contexto.spark_session
@@ -93,9 +101,11 @@ def main():
         # static: el overwrite reemplaza la tabla completa (silver se reconstruye desde bronze en cada corrida).
         spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")
         raiz = args["bucket"] if args["bucket"].startswith("/") else "s3://" + args["bucket"]
+        # Paso 2. Leer reglas y fuentes, y construir las tablas limpias.
         reglas = leer_configuracion_json(spark, args["config"], logger)
         fuentes = leer_configuracion_json(spark, args["fuentes"], logger)
         tablas = transformar_tablas(spark, raiz, args["lote"], fuentes, reglas, logger)
+        # Paso 3. Escribir cada tabla, liberar su caché y confirmar el job.
         for tabla, df in tablas.items():
             escribir_parquet_silver(df, f"{raiz}/silver/{tabla}", tabla, logger)
             df.unpersist()

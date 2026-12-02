@@ -14,6 +14,7 @@ from gold_transformaciones import (crear_dimension_fecha, crear_dimension_client
     crear_hecho_ventas, crear_hecho_pagos, crear_hecho_metas, crear_agregados_ventas, crear_agregado_pagos)
 
 
+# Lee la lista configurada y prepara los DataFrames de silver.
 def leer_fuentes_silver(spark, raiz, ruta_config, logger):
     logger.info("leer_fuentes_silver: inicio")
     try:
@@ -29,6 +30,7 @@ def leer_fuentes_silver(spark, raiz, ruta_config, logger):
     return datos
 
 
+# Determina el rango de años necesario a partir de facturas, festivos y metas.
 def obtener_rango_anios(datos, logger):
     """Incluye años de ventas, festivos y columnas mensuales de metas."""
     logger.info("obtener_rango_anios: inicio")
@@ -51,9 +53,11 @@ def obtener_rango_anios(datos, logger):
     return resultado
 
 
+# Construye las dimensiones, los hechos y los agregados del modelo estrella.
 def transformar_modelo_estrella(spark, datos, logger):
     logger.info("transformar_modelo_estrella: inicio")
     try:
+        # Paso 1. Construir el calendario y las dimensiones con sus claves sustitutas.
         minimo, maximo = obtener_rango_anios(datos, logger)
         fechas = crear_dimension_fecha(spark, f"{minimo}-01-01", f"{maximo}-12-31",
                                       datos["festivos_colombia"], logger)
@@ -64,9 +68,11 @@ def transformar_modelo_estrella(spark, datos, logger):
         canales = crear_dimension_clave(datos["canal_venta"].select("cod_canal", "nombre"), "cod_canal", "canal_sk", logger)
         medios = crear_dimension_clave(datos["medio_pago"].select("cod_medio_pago", "nombre"), "cod_medio_pago", "medio_pago_sk", logger)
         horarios = crear_dimension_horario(datos["horario_tienda"], tiendas, logger)
+        # Paso 2. Relacionar las dimensiones con las ventas, pagos y metas.
         ventas = crear_hecho_ventas(datos["factura"], datos["detalle_factura"], clientes, tiendas, productos, canales, fechas, logger).persist()
         pagos = crear_hecho_pagos(datos["factura"], datos["pago_factura"], tiendas, medios, fechas, logger).persist()
         metas = crear_hecho_metas(datos["metas_venta"], tiendas, logger)
+        # Paso 3. Crear los agregados que consultará el esquema de serving.
         diario, horario = crear_agregados_ventas(ventas, logger)
         pagos_dia = crear_agregado_pagos(pagos, logger)
         tablas = {"dim_fecha": fechas, "dim_hora": horas, "dim_cliente": clientes, "dim_tienda": tiendas,
@@ -80,6 +86,7 @@ def transformar_modelo_estrella(spark, datos, logger):
     return tablas
 
 
+# Escribe las tablas gold y particiona los hechos por año y mes.
 def escribir_tablas_gold(tablas, raiz, logger):
     logger.info("escribir_tablas_gold: inicio")
     try:
@@ -98,6 +105,7 @@ def escribir_tablas_gold(tablas, raiz, logger):
     logger.info("escribir_tablas_gold: ok")
 
 
+# Compara el neto de silver con gold y los totales de hechos con agregados.
 def validar_totales_gold(datos, tablas, logger):
     logger.info("validar_totales_gold: inicio")
     try:
@@ -118,7 +126,9 @@ def validar_totales_gold(datos, tablas, logger):
     logger.info(f"validar_totales_gold: ok neto_silver={silver} neto_gold={gold} neto_emitidas={ventas} pagos_emitidos={pagos}")
 
 
+# Inicializa Glue, construye y valida gold, escribe las tablas y libera la caché.
 def main():
+    # Paso 1. Leer parámetros e inicializar Spark y Glue.
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "lote", "config"])
     contexto = GlueContext(SparkContext.getOrCreate())
     spark = contexto.spark_session
@@ -129,8 +139,10 @@ def main():
         job.init(args["JOB_NAME"], args)
         spark.conf.set("spark.sql.session.timeZone", "UTC")
         raiz = args["bucket"] if args["bucket"].startswith("/") else "s3://" + args["bucket"]
+        # Paso 2. Leer silver y construir el modelo estrella.
         datos = leer_fuentes_silver(spark, raiz, args["config"], logger)
         tablas = transformar_modelo_estrella(spark, datos, logger)
+        # Paso 3. Validar totales antes de escribir y confirmar la ejecución.
         validar_totales_gold(datos, tablas, logger)
         escribir_tablas_gold(tablas, raiz, logger)
         job.commit()
@@ -138,6 +150,7 @@ def main():
         logger.error(f"main: fallo: {error}")
         raise
     finally:
+        # Paso 4. Liberar las tablas persistidas incluso si ocurre un error.
         if "tablas" in locals():
             for tabla in ("dim_cliente", "dim_tienda", "dim_producto", "fact_ventas", "fact_pagos"):
                 tablas[tabla].unpersist()

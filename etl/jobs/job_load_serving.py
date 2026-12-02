@@ -23,6 +23,7 @@ FILAS_POR_LOTE = "5000"
 CONEXIONES_ESCRITURA = "4"
 
 
+# Obtiene y decodifica las credenciales de escritura de Neon dw.
 def leer_credenciales_dw(secret, logger):
     logger.info("leer_credenciales_dw: inicio")
     try:
@@ -35,6 +36,7 @@ def leer_credenciales_dw(secret, logger):
     return cred
 
 
+# Lee el esquema, el orden de las tablas y sus columnas desde el JSON.
 def leer_config_serving(spark, ruta_config, logger):
     logger.info("leer_config_serving: inicio")
     try:
@@ -50,6 +52,7 @@ def leer_config_serving(spark, ruta_config, logger):
     return esquema, tablas
 
 
+# Lee y cuenta las columnas solicitadas de una tabla gold antes de vaciar el dw.
 def leer_tabla_gold(spark, raiz, tabla, columnas, logger):
     """Lee la tabla de gold y deja solo las columnas que existen en el dw."""
     logger.info(f"leer_tabla_gold: inicio tabla={tabla}")
@@ -65,6 +68,7 @@ def leer_tabla_gold(spark, raiz, tabla, columnas, logger):
     return df, filas
 
 
+# Ejecuta un único TRUNCATE de las tablas indicadas respetando sus relaciones.
 def vaciar_tablas_dw(spark, url, cred, esquema, nombres, logger):
     """Un solo TRUNCATE con todas las tablas: las llaves foráneas no dejan vaciarlas una por una."""
     logger.info("vaciar_tablas_dw: inicio")
@@ -83,6 +87,7 @@ def vaciar_tablas_dw(spark, url, cred, esquema, nombres, logger):
     logger.info(f"vaciar_tablas_dw: ok tablas={len(nombres)}")
 
 
+# Inserta por JDBC una tabla gold en el dw sin recrear su estructura.
 def escribir_tabla_dw(df, url, propiedades, esquema, tabla, logger):
     """Siempre append: con overwrite Spark borraría la tabla y perdería llaves, checks y permisos."""
     logger.info(f"escribir_tabla_dw: inicio tabla={tabla}")
@@ -95,11 +100,13 @@ def escribir_tabla_dw(df, url, propiedades, esquema, tabla, logger):
     logger.info(f"escribir_tabla_dw: ok tabla={tabla}")
 
 
+# Consulta por JDBC el número de filas de una tabla del dw.
 def contar_filas_dw(spark, url, propiedades, esquema, tabla):
     consulta = f"(SELECT count(*) AS filas FROM {esquema}.{tabla}) AS conteo"
     return spark.read.jdbc(url=url, table=consulta, properties=propiedades).first()["filas"]
 
 
+# Compara los conteos escritos en Neon con los conteos de gold.
 def validar_conteos_dw(spark, url, propiedades, esquema, esperados, logger):
     logger.info("validar_conteos_dw: inicio")
     try:
@@ -117,7 +124,9 @@ def validar_conteos_dw(spark, url, propiedades, esquema, esperados, logger):
     logger.info("validar_conteos_dw: ok")
 
 
+# Lee y comprueba gold antes de recargar Neon, luego valida los conteos.
 def main():
+    # Paso 1. Leer parámetros y preparar el contexto de Glue.
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "secret_dw", "config"])
     contexto = GlueContext(SparkContext.getOrCreate())
     spark = contexto.spark_session
@@ -128,26 +137,31 @@ def main():
     try:
         job.init(args["JOB_NAME"], args)
         raiz = args["bucket"] if args["bucket"].startswith("/") else "s3://" + args["bucket"]
+        # Paso 2. Obtener el secreto y preparar la conexión cifrada a Neon.
         cred = leer_credenciales_dw(args["secret_dw"], logger)
         # stringtype=unspecified: hora_apertura y hora_cierre llegan como texto y en el dw son time.
         url = (f"jdbc:postgresql://{cred['host']}:{cred['port']}/{cred['dbname']}"
                "?sslmode=require&stringtype=unspecified")
         propiedades = {"user": cred["username"], "password": cred["password"], "driver": DRIVER}
+        # Paso 3. Consultar la configuración y comprobar todas las tablas de gold.
         esquema, tablas = leer_config_serving(spark, args["config"], logger)
         esperados = {}
         # Primero se lee todo gold: si algo falla, el dw todavía no se ha vaciado.
         for tabla in tablas:
             leidas[tabla["nombre"]], esperados[tabla["nombre"]] = leer_tabla_gold(
                 spark, raiz, tabla["nombre"], tabla["columnas"], logger)
+        # Paso 4. Vaciar las tablas del dw y cargar los datos en el orden configurado.
         vaciar_tablas_dw(spark, url, cred, esquema, list(leidas), logger)
         for nombre, df in leidas.items():
             escribir_tabla_dw(df, url, propiedades, esquema, nombre, logger)
+        # Paso 5. Comparar conteos y confirmar la ejecución de Glue.
         validar_conteos_dw(spark, url, propiedades, esquema, esperados, logger)
         job.commit()
     except Exception as error:
         logger.error(f"main: fallo carga serving: {error}")
         raise
     finally:
+        # Liberar las lecturas persistidas tanto en éxito como ante un fallo.
         for df in leidas.values():
             df.unpersist()
     logger.info("main: ok carga serving")

@@ -7,6 +7,7 @@ from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 
+# Lee un archivo JSON local o en S3 y devuelve su contenido.
 def leer_configuracion_json(spark, ruta, logger):
     """Lee un único archivo JSON, tanto en el sistema local como en S3."""
     logger.info(f"leer_configuracion_json: inicio ruta={ruta}")
@@ -22,6 +23,7 @@ def leer_configuracion_json(spark, ruta, logger):
     return resultado
 
 
+# Carga el Parquet de la fuente y lote configurados en bronze.
 def leer_fuente_bronze(spark, raiz, especificacion, logger):
     """Lee la ruta exacta de la fuente y lote definidos por el catálogo de bronze."""
     tabla = especificacion["tabla"]
@@ -38,6 +40,7 @@ def leer_fuente_bronze(spark, raiz, especificacion, logger):
     return df
 
 
+# Unifica los nombres de columnas y aplica las equivalencias configuradas.
 def normalizar_nombres_columnas(df, equivalencias, logger):
     """Convierte camelCase y mayúsculas a snake_case y aplica alias por fuente."""
     logger.info("normalizar_nombres_columnas: inicio")
@@ -56,6 +59,7 @@ def normalizar_nombres_columnas(df, equivalencias, logger):
     return resultado
 
 
+# Expande el arreglo de detalle o pagos conservando la llave de factura.
 def expandir_arreglo_ventas(df, arreglo, logger):
     """Expande detalle o pagos de forma independiente y conserva la llave de factura."""
     logger.info(f"expandir_arreglo_ventas: inicio arreglo={arreglo}")
@@ -72,6 +76,7 @@ def expandir_arreglo_ventas(df, arreglo, logger):
     return resultado
 
 
+# Sustituye el documento por un hash y elimina los datos de identificación.
 def anonimizar_documento_cliente(df, tipo, numero, logger):
     """Genera el mismo hash para cliente y factura; elimina el documento y su tipo."""
     logger.info("anonimizar_documento_cliente: inicio")
@@ -94,6 +99,7 @@ def anonimizar_documento_cliente(df, tipo, numero, logger):
     return resultado
 
 
+# Normaliza el código DANE, lo cruza con DIVIPOLA y marca su estado.
 def validar_codigos_dane(df, divipola, columna, columna_catalogo, logger):
     """Normaliza códigos y marca los nulos, inválidos o ausentes del catálogo."""
     logger.info("validar_codigos_dane: inicio")
@@ -123,6 +129,7 @@ def validar_codigos_dane(df, divipola, columna, columna_catalogo, logger):
     return resultado
 
 
+# Conserva una versión por llave según el orden y el desempate definido.
 def deduplicar_llaves_negocio(df, llaves, orden, logger):
     """Selecciona una versión por llave usando criterios de orden explícitos."""
     logger.info(f"deduplicar_llaves_negocio: inicio llaves={llaves}")
@@ -148,6 +155,7 @@ def deduplicar_llaves_negocio(df, llaves, orden, logger):
     return resultado
 
 
+# Tipa los importes y rechaza valores decimales inválidos.
 def convertir_importes_decimales(df, tipos, coma_decimal, logger):
     """Convierte las columnas indicadas; rechaza valores no vacíos que no se puedan tipar."""
     logger.info("convertir_importes_decimales: inicio")
@@ -174,6 +182,7 @@ def convertir_importes_decimales(df, tipos, coma_decimal, logger):
     return resultado
 
 
+# Unifica los estados de factura y rechaza valores desconocidos.
 def normalizar_estado_factura(df, logger):
     """Convierte los estados conocidos y falla ante un estado desconocido."""
     logger.info("normalizar_estado_factura: inicio")
@@ -190,6 +199,7 @@ def normalizar_estado_factura(df, logger):
     return resultado
 
 
+# Interpreta la fecha de origen y, cuando corresponde, la convierte a hora de Bogotá.
 def convertir_fecha_hora_bogota(df, columna, formato, zona_origen, logger):
     """Requiere sesión Spark UTC; interpreta timestamps con offset o valores locales sin offset."""
     logger.info(f"convertir_fecha_hora_bogota: inicio columna={columna}")
@@ -210,6 +220,7 @@ def convertir_fecha_hora_bogota(df, columna, formato, zona_origen, logger):
     return resultado
 
 
+# Convierte las fechas y los booleanos definidos para la tabla.
 def convertir_tipos_basicos(df, tabla, reglas, logger):
     """Unifica las fechas y los booleanos de archivos y tablas de Neon."""
     logger.info(f"convertir_tipos_basicos: inicio tabla={tabla}")
@@ -237,6 +248,7 @@ def convertir_tipos_basicos(df, tabla, reglas, logger):
     return resultado
 
 
+# Aplica a una fuente las reglas de nombres, tipos y datos de cliente.
 def normalizar_fuente_bronze(df, tabla, lote, reglas, logger):
     """Adapta una fuente de bronze a nombres y tipos relacionales conocidos."""
     logger.info(f"normalizar_fuente_bronze: inicio tabla={tabla} lote={lote}")
@@ -286,6 +298,7 @@ def normalizar_fuente_bronze(df, tabla, lote, reglas, logger):
     return resultado
 
 
+# Separa la factura y sus arreglos de detalle y pagos cuando están anidados.
 def extraer_componentes_ventas(df, reglas, logger):
     """Separa cabeceras, líneas y pagos de ventas JSON antes de cualquier unión."""
     logger.info("extraer_componentes_ventas: inicio")
@@ -305,6 +318,7 @@ def extraer_componentes_ventas(df, reglas, logger):
     return resultado
 
 
+# Combina las versiones de una tabla y conserva una por llave de negocio.
 def reconciliar_lotes_bronze(fuentes, tabla, reglas, logger):
     """Reconcilia versiones ya normalizadas; updated_at prevalece sobre el orden del lote."""
     logger.info(f"reconciliar_lotes_bronze: inicio tabla={tabla}")
@@ -330,6 +344,7 @@ def reconciliar_lotes_bronze(fuentes, tabla, reglas, logger):
     return resultado
 
 
+# Selecciona las columnas de salida configuradas para la tabla.
 def seleccionar_columnas_silver(df, tabla, reglas, logger):
     """Conserva el contrato de silver, trazabilidad y atributos geográficos calculados."""
     logger.info(f"seleccionar_columnas_silver: inicio tabla={tabla}")
@@ -352,6 +367,7 @@ def seleccionar_columnas_silver(df, tabla, reglas, logger):
     return resultado
 
 
+# Normaliza las columnas y tipos de un catálogo de bronze.
 def normalizar_catalogo_bronze(df, tabla, reglas, logger):
     """Tipa los catálogos que necesita gold, conservando sus claves y trazabilidad."""
     logger.info(f"normalizar_catalogo_bronze: inicio tabla={tabla}")
@@ -394,6 +410,7 @@ def normalizar_catalogo_bronze(df, tabla, reglas, logger):
     return resultado
 
 
+# Lee y transforma las fuentes transaccionales de un lote de bronze.
 def procesar_lote_transaccional(spark, raiz, lote, fuentes_bronze, reglas, divipola, logger):
     """Lee y normaliza las fuentes transaccionales de un lote sin escribir resultados."""
     logger.info(f"procesar_lote_transaccional: inicio lote={lote}")
@@ -429,6 +446,7 @@ def procesar_lote_transaccional(spark, raiz, lote, fuentes_bronze, reglas, divip
     return resultado
 
 
+# Deriva año y mes desde la fecha de partición de la tabla.
 def preparar_particiones_silver(df, tabla, reglas, logger):
     """Usa fecha de negocio configurada o, en su defecto, la ingesta de bronze."""
     logger.info(f"preparar_particiones_silver: inicio tabla={tabla}")
@@ -449,6 +467,7 @@ def preparar_particiones_silver(df, tabla, reglas, logger):
     return resultado
 
 
+# Reemplaza la tabla silver en Parquet con particiones por año y mes.
 def escribir_parquet_silver(df, ruta, tabla, logger):
     """Reemplaza la tabla silver completa; un archivo por partición anio/mes."""
     logger.info(f"escribir_parquet_silver: inicio tabla={tabla} ruta={ruta}")

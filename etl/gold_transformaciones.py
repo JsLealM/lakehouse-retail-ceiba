@@ -6,6 +6,7 @@ from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 
+# Genera los días del rango y reúne los festivos que comparten fecha.
 def crear_dimension_fecha(spark, fecha_inicial, fecha_final, festivos, logger):
     """Genera una fila por día y reúne las celebraciones que comparten fecha."""
     logger.info("crear_dimension_fecha: inicio")
@@ -34,6 +35,7 @@ def crear_dimension_fecha(spark, fecha_inicial, fecha_final, festivos, logger):
     return resultado
 
 
+# Asigna claves a los clientes anonimizados y agrega consumidor final.
 def crear_dimension_cliente(clientes, logger):
     """Asigna claves a clientes anonimizados y añade la fila de consumidor final."""
     logger.info("crear_dimension_cliente: inicio")
@@ -58,6 +60,7 @@ def crear_dimension_cliente(clientes, logger):
     return resultado
 
 
+# Resuelve la clave del cliente y usa -1 para facturas de consumidor final.
 def asignar_cliente_factura(facturas, clientes, logger):
     """Asigna -1 solo a consumidor final; rechaza referencias de cliente inexistentes."""
     logger.info("asignar_cliente_factura: inicio")
@@ -75,6 +78,7 @@ def asignar_cliente_factura(facturas, clientes, logger):
     return resultado
 
 
+# Valida la llave natural y asigna una clave sustituta ordenada.
 def crear_dimension_clave(df, clave_natural, clave_sustituta, logger):
     """Crea claves enteras deterministas para una dimensión SCD tipo 1."""
     logger.info(f"crear_dimension_clave: inicio clave={clave_natural}")
@@ -91,6 +95,7 @@ def crear_dimension_clave(df, clave_natural, clave_sustituta, logger):
     return resultado
 
 
+# Genera las 24 horas del día con su franja correspondiente.
 def crear_dimension_hora(spark, logger):
     logger.info("crear_dimension_hora: inicio")
     try:
@@ -106,6 +111,7 @@ def crear_dimension_hora(spark, logger):
     return resultado
 
 
+# Cruza productos con categorías y marcas y asigna su clave sustituta.
 def crear_dimension_producto(productos, categorias, marcas, logger):
     logger.info("crear_dimension_producto: inicio")
     try:
@@ -125,6 +131,7 @@ def crear_dimension_producto(productos, categorias, marcas, logger):
     return resultado
 
 
+# Incorpora zona y geografía a las tiendas y asigna su clave sustituta.
 def crear_dimension_tienda(tiendas, zonas, logger):
     logger.info("crear_dimension_tienda: inicio")
     try:
@@ -146,6 +153,7 @@ def crear_dimension_tienda(tiendas, zonas, logger):
     return resultado
 
 
+# Relaciona los horarios con la tienda y valida su llave.
 def crear_dimension_horario(horarios, dim_tienda, logger):
     logger.info("crear_dimension_horario: inicio")
     try:
@@ -163,6 +171,7 @@ def crear_dimension_horario(horarios, dim_tienda, logger):
     return resultado
 
 
+# Agrupa ventas emitidas por los granos diario y horario del dw.
 def crear_agregados_ventas(ventas, logger):
     """Agrupa hechos a los granos del esquema dw sin duplicar facturas multilinea."""
     logger.info("crear_agregados_ventas: inicio")
@@ -183,6 +192,7 @@ def crear_agregados_ventas(ventas, logger):
     return diario, horario
 
 
+# Agrupa pagos de facturas emitidas por fecha, tienda y medio de pago.
 def crear_agregado_pagos(pagos, logger):
     """Agrupa los pagos de facturas emitidas por día, tienda y medio de pago."""
     logger.info("crear_agregado_pagos: inicio")
@@ -197,6 +207,7 @@ def crear_agregado_pagos(pagos, logger):
     return resultado
 
 
+# Une líneas y dimensiones para producir una fila por línea de factura.
 def crear_hecho_ventas(facturas, detalles, dim_cliente, dim_tienda, dim_producto, dim_canal, dim_fecha, logger):
     """Crea una fila por línea; fecha_hora de silver ya está en hora colombiana."""
     logger.info("crear_hecho_ventas: inicio")
@@ -235,6 +246,7 @@ def crear_hecho_ventas(facturas, detalles, dim_cliente, dim_tienda, dim_producto
     return resultado
 
 
+# Une pagos y dimensiones para producir una fila por pago de factura.
 def crear_hecho_pagos(facturas, pagos, dim_tienda, dim_medio_pago, dim_fecha, logger):
     """Crea una fila por pago conservando el estado y la fecha de su factura."""
     logger.info("crear_hecho_pagos: inicio")
@@ -262,6 +274,7 @@ def crear_hecho_pagos(facturas, pagos, dim_tienda, dim_medio_pago, dim_fecha, lo
     return resultado
 
 
+# Convierte las columnas mensuales de metas en filas por tienda y mes.
 def crear_hecho_metas(metas, dim_tienda, logger):
     """Convierte columnas mensuales en filas tienda × mes."""
     logger.info("crear_hecho_metas: inicio")

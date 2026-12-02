@@ -20,7 +20,10 @@ locals {
       "--config"         = "s3://${var.artifacts_bucket}/scripts/config/fuentes_gold.json"
       "--extra-py-files" = "s3://${var.artifacts_bucket}/scripts/lib/gold_transformaciones.py"
     }
-    job_load_serving = { "--secret_dw" = "${var.proyecto}/neon-dw" }
+    job_load_serving = {
+      "--secret_dw" = "${var.proyecto}/neon-dw"
+      "--config"    = "s3://${var.artifacts_bucket}/scripts/config/tablas_serving.json"
+    }
   }
 
   # Solo se crean los jobs cuyo script ya está en etl/jobs/. Así el apply no falla mientras un script
@@ -54,6 +57,13 @@ resource "aws_s3_object" "config_gold" {
   key    = "scripts/config/fuentes_gold.json"
   source = "${path.root}/../etl/config/fuentes_gold.json"
   etag   = filemd5("${path.root}/../etl/config/fuentes_gold.json")
+}
+
+resource "aws_s3_object" "config_serving" {
+  bucket = var.artifacts_bucket
+  key    = "scripts/config/tablas_serving.json"
+  source = "${path.root}/../etl/config/tablas_serving.json"
+  etag   = filemd5("${path.root}/../etl/config/tablas_serving.json")
 }
 
 resource "aws_s3_object" "modulo_gold" {

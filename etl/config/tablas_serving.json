@@ -1,0 +1,16 @@
+{
+  "esquema": "dw",
+  "tablas": [
+    {"nombre": "dim_fecha", "columnas": ["fecha_sk", "fecha", "anio", "trimestre", "mes", "nombre_mes", "dia", "dia_semana", "nombre_dia", "es_fin_semana", "es_festivo", "nombre_festivo"]},
+    {"nombre": "dim_hora", "columnas": ["hora_sk", "franja"]},
+    {"nombre": "dim_tienda", "columnas": ["tienda_sk", "cod_tienda", "nombre", "formato", "cod_zona", "nombre_zona", "cod_municipio_dane", "municipio", "cod_departamento", "departamento", "region", "latitud", "longitud", "area_venta_m2", "estado", "fecha_apertura", "fecha_cierre"]},
+    {"nombre": "dim_canal", "columnas": ["canal_sk", "cod_canal", "nombre"]},
+    {"nombre": "dim_medio_pago", "columnas": ["medio_pago_sk", "cod_medio_pago", "nombre"]},
+    {"nombre": "dim_producto", "columnas": ["producto_sk", "sku", "nombre", "cod_categoria", "categoria", "cod_marca", "marca", "es_marca_propia"]},
+    {"nombre": "dim_tienda_horario", "columnas": ["tienda_sk", "dia_semana", "vigente_desde", "vigente_hasta", "es_24h", "hora_apertura", "hora_cierre"]},
+    {"nombre": "fact_metas", "columnas": ["tienda_sk", "anio", "mes", "meta_venta"]},
+    {"nombre": "agg_ventas_dia", "columnas": ["fecha_sk", "tienda_sk", "canal_sk", "num_facturas", "num_lineas", "unidades", "venta_bruta", "descuento", "venta_neta", "iva", "venta_total"]},
+    {"nombre": "agg_ventas_hora", "columnas": ["anio", "mes", "tienda_sk", "dia_semana", "hora_sk", "es_festivo", "num_facturas", "venta_neta"]},
+    {"nombre": "agg_pagos_dia", "columnas": ["fecha_sk", "tienda_sk", "medio_pago_sk", "num_pagos", "valor"]}
+  ]
+}

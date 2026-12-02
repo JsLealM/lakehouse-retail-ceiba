@@ -86,7 +86,8 @@ CREATE TABLE dw.dim_tienda_horario (
     hora_cierre     time,
     PRIMARY KEY (tienda_sk, dia_semana, vigente_desde),
     CHECK (vigente_hasta IS NULL OR vigente_hasta >= vigente_desde),
-    CHECK (es_24h OR (hora_apertura IS NOT NULL AND hora_cierre IS NOT NULL))
+    -- Sin horas y no 24 h = cerrado ese día. Si hay horas, deben venir las dos.
+    CHECK (es_24h OR (hora_apertura IS NULL) = (hora_cierre IS NULL))
 );
 
 CREATE TABLE dw.dim_canal (

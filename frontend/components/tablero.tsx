@@ -54,6 +54,13 @@ function horaBogota(): string {
   }).format(new Date());
 }
 
+// Semáforo de metas: verde cumple, amarillo va cerca, rojo va lejos.
+const SEMAFORO = {
+  verde: { texto: "text-green-700", barra: "bg-green-600", etiqueta: "Cumple" },
+  amarillo: { texto: "text-amber-700", barra: "bg-amber-400", etiqueta: "Va cerca" },
+  rojo: { texto: "text-red-700", barra: "bg-red-600", etiqueta: "Va lejos" },
+} as const;
+
 export default function Tablero() {
   const [rol, setRol] = useState<Rol>("general");
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_INICIALES);
@@ -276,7 +283,7 @@ export default function Tablero() {
                     onClick={() => setPorM2(o.valor)}
                     className={`min-h-9 rounded-lg border px-3 text-sm ${
                       porM2 === o.valor
-                        ? "border-blue-600 bg-blue-50 font-semibold text-blue-800"
+                        ? "border-violet-600 bg-violet-50 font-semibold text-violet-800"
                         : "border-slate-300 text-slate-700"
                     }`}
                   >
@@ -291,6 +298,7 @@ export default function Tablero() {
                   valor: porM2 ? r.ventaPorM2 : r.ventaNeta,
                 }))}
                 formatear={porM2 ? pesos : pesosCortos}
+                semaforo
               />
             </Tarjeta>
 
@@ -332,7 +340,7 @@ export default function Tablero() {
                     onClick={() => setFestivos(o.valor)}
                     className={`min-h-9 rounded-lg border px-3 text-sm ${
                       festivos === o.valor
-                        ? "border-blue-600 bg-blue-50 font-semibold text-blue-800"
+                        ? "border-violet-600 bg-violet-50 font-semibold text-violet-800"
                         : "border-slate-300 text-slate-700"
                     }`}
                   >
@@ -378,7 +386,7 @@ export default function Tablero() {
                 <BarrasHorizontales
                   filas={datos.canalesPagos.mediosPago.map((m) => ({ etiqueta: m.medio, valor: m.valor }))}
                   formatear={pesosCortos}
-                  colorClase="bg-blue-400"
+                  colorClase="bg-violet-300"
                 />
               </div>
             </Tarjeta>
@@ -389,18 +397,19 @@ export default function Tablero() {
               <ul className="flex flex-col gap-3">
                 {datos.metas.map((m) => {
                   const pct = m.meta ? m.real / m.meta : 0;
-                  const cumple = pct >= 1;
+                  const nivel = pct >= 1 ? "verde" : pct >= 0.8 ? "amarillo" : "rojo";
+                  const estilo = SEMAFORO[nivel];
                   return (
                     <li key={m.nombre} className="flex flex-col gap-1 text-sm">
                       <div className="flex justify-between">
                         <span className="text-slate-700">{m.nombre}</span>
-                        <span className={`font-semibold ${cumple ? "text-green-700" : "text-orange-700"}`}>
-                          {porcentaje(pct)}
+                        <span className={`font-semibold ${estilo.texto}`}>
+                          {porcentaje(pct)} · {estilo.etiqueta}
                         </span>
                       </div>
                       <div className="relative h-3.5 rounded bg-slate-100">
                         <div
-                          className={`h-3.5 rounded ${cumple ? "bg-green-600" : "bg-orange-500"}`}
+                          className={`h-3.5 rounded ${estilo.barra}`}
                           style={{ width: `${Math.min(pct / 1.25, 1) * 100}%` }}
                         />
                         <div className="absolute -top-1 h-5.5 w-0.5 bg-slate-900" style={{ left: "80%" }} />
@@ -409,7 +418,9 @@ export default function Tablero() {
                   );
                 })}
               </ul>
-              <p className="text-xs text-slate-500">La línea negra es la meta del mes.</p>
+              <p className="text-xs text-slate-500">
+                La línea negra es la meta del mes. Verde: cumple (100 % o más). Amarillo: va cerca (80 % a 99 %). Rojo: va lejos (menos de 80 %).
+              </p>
             </Tarjeta>
 
             <Tarjeta titulo="Productos" pregunta="P8" endpoint="GET /kpis/productos">
@@ -422,7 +433,7 @@ export default function Tablero() {
               <BarrasHorizontales
                 filas={datos.productos.marcas.map((m) => ({ etiqueta: m.nombre, valor: m.ventaNeta }))}
                 formatear={pesosCortos}
-                colorClase="bg-blue-400"
+                colorClase="bg-violet-300"
               />
               <div className="flex justify-between rounded-lg bg-slate-50 p-3 text-sm">
                 <span className="text-slate-700">Peso de la marca propia</span>
@@ -437,9 +448,9 @@ export default function Tablero() {
                   <div className="text-xs text-green-800">Abiertas</div>
                   <div className="text-2xl font-bold text-green-800">{hora ? abiertas : "…"}</div>
                 </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-xs text-slate-600">Cerradas</div>
-                  <div className="text-2xl font-bold text-slate-900">
+                <div className="rounded-lg bg-red-50 p-3">
+                  <div className="text-xs text-red-800">Cerradas</div>
+                  <div className="text-2xl font-bold text-red-800">
                     {hora ? tiendasAbiertas.length - abiertas : "…"}
                   </div>
                 </div>
@@ -463,7 +474,7 @@ export default function Tablero() {
                         <td className="py-1.5">
                           <span
                             className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                              t.abierta ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"
+                              t.abierta ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
                             }`}
                           >
                             {t.abierta ? "Abierta" : "Cerrada"}

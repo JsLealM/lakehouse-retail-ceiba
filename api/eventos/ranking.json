@@ -1,0 +1,16 @@
+{
+  "version": "2.0",
+  "rawPath": "/kpis/ranking",
+  "rawQueryString": "desde=2026-07-01&hasta=2026-07-31&limite=5",
+  "queryStringParameters": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31",
+    "limite": "5"
+  },
+  "requestContext": {
+    "http": {
+      "method": "GET",
+      "path": "/kpis/ranking"
+    }
+  }
+}

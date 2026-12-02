@@ -12,8 +12,9 @@ import handler  # noqa: E402
 
 
 class CursorFalso:
-    def __init__(self, fila):
+    def __init__(self, fila, filas=None):
         self.fila = fila
+        self.filas = filas or []
         self.ejecutado = []
 
     def execute(self, sql, params):
@@ -21,6 +22,9 @@ class CursorFalso:
 
     def fetchone(self):
         return self.fila
+
+    def fetchall(self):
+        return self.filas
 
     def __enter__(self):
         return self
@@ -32,8 +36,8 @@ class CursorFalso:
 class ConexionFalsa:
     closed = False
 
-    def __init__(self, fila):
-        self.cursor_falso = CursorFalso(fila)
+    def __init__(self, fila, filas=None):
+        self.cursor_falso = CursorFalso(fila, filas)
 
     def cursor(self):
         return self.cursor_falso
@@ -189,3 +193,64 @@ def test_conecta_con_usuario_de_lectura(monkeypatch):
     assert usados["user"] == "api_lectura"
     assert usados["password"] == "lectura"
     assert usados["sslmode"] == "require"
+
+
+# --- /kpis/ranking -------------------------------------------------------------------------------
+
+@pytest.fixture
+def conexion_ranking(monkeypatch):
+    filas = [
+        ("BOG001", "Bogotá", Decimal("2542000.00"), Decimal("605.238")),
+        ("MED002", "Medellín", Decimal("1200000.00"), None),  # tienda sin área de venta
+    ]
+    con = ConexionFalsa(None, filas)
+    monkeypatch.setattr(handler, "_conexion", con)
+    return con
+
+
+def test_ranking_devuelve_tiendas_y_null_si_no_hay_area(conexion_ranking):
+    r = handler.handler(evento("/kpis/ranking", params={"desde": "2026-07-01"}), None)
+    assert r["statusCode"] == 200
+    datos = cuerpo(r)
+    assert datos["orden"] == "ventaNeta"
+    assert [t["tienda"] for t in datos["tiendas"]] == ["BOG001", "MED002"]
+    assert datos["tiendas"][0]["ventaNeta"] == 2542000.0
+    assert datos["tiendas"][0]["ventaPorM2"] == 605.24
+    assert datos["tiendas"][1]["ventaPorM2"] is None
+
+
+def test_ranking_usa_limite_y_orden_como_parametros(conexion_ranking):
+    handler.handler(evento("/kpis/ranking", params={"orden": "ventaPorM2", "limite": "5", "zona": "Andina"}), None)
+    sql, params = conexion_ranking.cursor_falso.ejecutado[-1]
+    assert "ORDER BY venta_por_m2 DESC" in sql
+    assert "Andina" not in sql and "ventaPorM2" not in sql
+    assert params == ["Andina", "Andina", 5]
+
+
+def test_ranking_por_defecto_ordena_por_venta_neta_y_trae_10(conexion_ranking):
+    handler.handler(evento("/kpis/ranking"), None)
+    sql, params = conexion_ranking.cursor_falso.ejecutado[-1]
+    assert "ORDER BY venta_neta DESC" in sql
+    assert params == [10]
+
+
+@pytest.mark.parametrize(
+    "params, mensaje",
+    [
+        ({"orden": "venta; DROP TABLE dw.dim_tienda"}, "ventaNeta o ventaPorM2"),
+        ({"limite": "0"}, "entre 1 y 50"),
+        ({"limite": "51"}, "entre 1 y 50"),
+        ({"limite": "diez"}, "número entero"),
+    ],
+)
+def test_ranking_rechaza_orden_o_limite_invalidos(conexion_ranking, params, mensaje):
+    r = handler.handler(evento("/kpis/ranking", params=params), None)
+    assert r["statusCode"] == 400
+    assert mensaje in cuerpo(r)["error"]
+    assert conexion_ranking.cursor_falso.ejecutado == []
+
+
+def test_orden_y_limite_no_valen_en_resumen(conexion):
+    r = handler.handler(evento("/kpis/resumen", params={"limite": "5"}), None)
+    assert r["statusCode"] == 400
+    assert "no reconocidos" in cuerpo(r)["error"]

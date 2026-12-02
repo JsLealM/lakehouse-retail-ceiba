@@ -10,6 +10,7 @@ Variables de entorno:
 
 Endpoints:
     GET /kpis/resumen   venta neta, facturas, ticket promedio y unidades por ticket
+    GET /kpis/ranking   top de tiendas por venta neta o por venta por m2 (orden, limite)
 """
 
 import json
@@ -36,6 +37,13 @@ _conexion = None
 # Aun así, nunca se pegan al SQL: van siempre como parámetros.
 PATRON_TEXTO = re.compile(r"^[\w .\-]{1,60}$")
 FILTROS_TEXTO = ("zona", "departamento", "formato", "canal")
+
+# Parámetros que solo acepta una ruta (el resto de rutas los rechaza con 400).
+PARAMETROS_EXTRA = {"/kpis/ranking": ("orden", "limite")}
+# Orden permitido -> columna del SQL. El texto del usuario nunca entra al SQL.
+ORDEN_RANKING = {"ventaNeta": "venta_neta", "ventaPorM2": "venta_por_m2"}
+LIMITE_RANKING = 10
+LIMITE_MAXIMO = 50
 
 
 class ErrorDeParametros(Exception):
@@ -83,8 +91,8 @@ def cerrar_conexion():
     _conexion = None
 
 
-def consultar(sql, params):
-    """Ejecuta una consulta y devuelve la primera fila.
+def consultar(sql, params, todas=False):
+    """Ejecuta una consulta y devuelve la primera fila (o todas con todas=True).
 
     Neon gratis apaga la base tras 5 minutos sin uso y corta las conexiones
     abiertas, pero la conexión en caché sigue marcada como abierta
@@ -97,7 +105,7 @@ def consultar(sql, params):
         try:
             with obtener_conexion().cursor() as cur:
                 cur.execute(sql, params)
-                return cur.fetchone()
+                return cur.fetchall() if todas else cur.fetchone()
         except (psycopg.OperationalError, psycopg.InterfaceError) as e:
             cerrar_conexion()
             if intento == 2:
@@ -121,7 +129,7 @@ def _a_json(valor):
     raise TypeError(f"Tipo no serializable: {type(valor).__name__}")
 
 
-def leer_filtros(parametros):
+def leer_filtros(parametros, extras=()):
     """Valida los parámetros de la URL. Lanza ErrorDeParametros si algo no cuadra."""
     parametros = parametros or {}
     filtros = {}
@@ -145,7 +153,21 @@ def leer_filtros(parametros):
                 raise ErrorDeParametros(f"'{nombre}' tiene caracteres no permitidos o es muy largo")
             filtros[nombre] = valor
 
-    desconocidos = set(parametros) - {"desde", "hasta", *FILTROS_TEXTO}
+    if "orden" in extras and parametros.get("orden"):
+        if parametros["orden"] not in ORDEN_RANKING:
+            raise ErrorDeParametros("'orden' debe ser ventaNeta o ventaPorM2")
+        filtros["orden"] = parametros["orden"]
+
+    if "limite" in extras and parametros.get("limite"):
+        try:
+            limite = int(parametros["limite"])
+        except ValueError:
+            raise ErrorDeParametros("'limite' debe ser un número entero") from None
+        if not 1 <= limite <= LIMITE_MAXIMO:
+            raise ErrorDeParametros(f"'limite' debe estar entre 1 y {LIMITE_MAXIMO}")
+        filtros["limite"] = limite
+
+    desconocidos = set(parametros) - {"desde", "hasta", *FILTROS_TEXTO, *extras}
     if desconocidos:
         raise ErrorDeParametros(f"Parámetros no reconocidos: {', '.join(sorted(desconocidos))}")
 
@@ -203,8 +225,49 @@ def kpis_resumen(filtros):
     }
 
 
+SQL_RANKING = """
+    SELECT t.cod_tienda,
+           t.municipio,
+           SUM(a.venta_neta) AS venta_neta,
+           CASE WHEN t.area_venta_m2 > 0 THEN SUM(a.venta_neta) / t.area_venta_m2 END AS venta_por_m2
+    FROM dw.agg_ventas_dia a
+    JOIN dw.dim_fecha  f ON f.fecha_sk  = a.fecha_sk
+    JOIN dw.dim_tienda t ON t.tienda_sk = a.tienda_sk
+    JOIN dw.dim_canal  c ON c.canal_sk  = a.canal_sk
+    {where}
+    GROUP BY t.tienda_sk, t.cod_tienda, t.municipio, t.area_venta_m2
+    ORDER BY {orden} DESC NULLS LAST, t.cod_tienda
+    LIMIT %s
+"""
+
+
+def kpis_ranking(filtros):
+    orden = filtros.get("orden", "ventaNeta")
+    limite = filtros.get("limite", LIMITE_RANKING)
+    where, params = condiciones_sql(filtros)
+    # {orden} sale de ORDEN_RANKING (valores fijos), no del texto del usuario.
+    sql = SQL_RANKING.format(where=where, orden=ORDEN_RANKING[orden])
+    filas = consultar(sql, params + [limite], todas=True)
+
+    return {
+        "filtros": filtros,
+        "orden": orden,
+        "tiendas": [
+            {
+                "tienda": cod_tienda,
+                "municipio": municipio,
+                "ventaNeta": round(float(venta_neta), 2),
+                # Sin área de venta no hay venta por m2: null, no 0.
+                "ventaPorM2": round(float(venta_por_m2), 2) if venta_por_m2 is not None else None,
+            }
+            for cod_tienda, municipio, venta_neta, venta_por_m2 in filas
+        ],
+    }
+
+
 RUTAS = {
     "/kpis/resumen": kpis_resumen,
+    "/kpis/ranking": kpis_ranking,
 }
 
 
@@ -219,7 +282,7 @@ def handler(event, context):
         return respuesta(405, {"error": "Solo se admite GET"})
 
     try:
-        filtros = leer_filtros(event.get("queryStringParameters"))
+        filtros = leer_filtros(event.get("queryStringParameters"), PARAMETROS_EXTRA.get(ruta, ()))
         return respuesta(200, funcion(filtros))
     except ErrorDeParametros as e:
         return respuesta(400, {"error": str(e)})

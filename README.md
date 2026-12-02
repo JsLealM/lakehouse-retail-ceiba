@@ -65,8 +65,8 @@ Toda la infraestructura se crea y se destruye con **Terraform**, y el pipeline s
 
 El sistema tiene dos caminos:
 
-- **Carga por lotes (a demanda).** Step Functions recibe `{"modo": "full" | "incremental", "lote": "lote_02"}`, lleva los datos de las fuentes a landing y los hace pasar por cada capa hasta cargar el modelo estrella en Neon `dw`. DynamoDB registra qué lotes ya se procesaron.
-- **Consulta (en tiempo real).** Cada vez que alguien abre el tablero, el navegador llama a la API; la Lambda consulta Neon `dw` con un usuario de **solo lectura** y devuelve JSON. El navegador nunca ve credenciales.
+- **Carga por lotes (a demanda, pasos 1 a 6).** Lleva los datos de las fuentes a landing y los hace pasar por cada capa hasta cargar el modelo estrella en Neon `dw`. Hoy cada job se lanza por CLI; en la entrega final los encadena Step Functions, que recibirá `{"modo": "full" | "incremental", "lote": "lote_02"}` y registrará en DynamoDB qué lotes ya se procesaron.
+- **Consulta (en tiempo real, pasos A a F).** La API recibe la petición por HTTPS; la Lambda lee la clave en Secrets Manager, consulta Neon `dw` con un usuario de **solo lectura** y devuelve JSON. El navegador nunca ve credenciales. Hoy la API se prueba con `curl` y ya responde con datos reales; el tablero se conecta a ella en la entrega final.
 
 | Decisión | Motivo |
 |---|---|

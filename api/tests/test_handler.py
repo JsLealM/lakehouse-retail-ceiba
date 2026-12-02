@@ -254,3 +254,50 @@ def test_orden_y_limite_no_valen_en_resumen(conexion):
     r = handler.handler(evento("/kpis/resumen", params={"limite": "5"}), None)
     assert r["statusCode"] == 400
     assert "no reconocidos" in cuerpo(r)["error"]
+
+
+# --- /kpis/mapa ----------------------------------------------------------------------------------
+
+from datetime import date  # noqa: E402
+
+
+@pytest.fixture
+def conexion_mapa(monkeypatch):
+    filas = [
+        ("Bogotá", "Bogotá D.C.", "Andina", Decimal("4.711000"), Decimal("-74.072000"), Decimal("6200000.00"), 1),
+        ("Medellín", "Antioquia", "Andina", Decimal("6.244"), Decimal("-75.581"), Decimal("3800000.00"), 2),
+    ]
+    con = ConexionFalsa(None, filas)
+    monkeypatch.setattr(handler, "_conexion", con)
+    return con
+
+
+def test_mapa_devuelve_un_punto_por_municipio(conexion_mapa):
+    r = handler.handler(evento("/kpis/mapa", params={"desde": "2026-07-01", "hasta": "2026-07-31"}), None)
+    assert r["statusCode"] == 200
+    municipios = cuerpo(r)["municipios"]
+    assert [m["municipio"] for m in municipios] == ["Bogotá", "Medellín"]
+    assert municipios[0] == {
+        "municipio": "Bogotá", "departamento": "Bogotá D.C.", "zona": "Andina",
+        "lat": 4.711, "lng": -74.072, "ventaNeta": 6200000.0, "tiendas": 1,
+    }
+    assert municipios[1]["tiendas"] == 2
+
+
+def test_mapa_filtra_con_parametros_y_no_concatena(conexion_mapa):
+    handler.handler(evento("/kpis/mapa", params={"zona": "Andina", "desde": "2026-07-01"}), None)
+    sql, params = conexion_mapa.cursor_falso.ejecutado[-1]
+    assert "Andina" not in sql and "%s" in sql
+    assert "HAVING AVG(t.latitud) IS NOT NULL" in sql  # sin coordenadas no hay punto en el mapa
+    assert params == [date(2026, 7, 1), "Andina", "Andina"]
+
+
+def test_mapa_no_acepta_orden_ni_limite(conexion_mapa):
+    r = handler.handler(evento("/kpis/mapa", params={"limite": "5"}), None)
+    assert r["statusCode"] == 400
+    assert conexion_mapa.cursor_falso.ejecutado == []
+
+
+def test_mapa_sin_ventas_devuelve_lista_vacia(monkeypatch):
+    monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, []))
+    assert cuerpo(handler.handler(evento("/kpis/mapa"), None))["municipios"] == []

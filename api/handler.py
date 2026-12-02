@@ -11,6 +11,7 @@ Variables de entorno:
 Endpoints:
     GET /kpis/resumen   venta neta, facturas, ticket promedio y unidades por ticket
     GET /kpis/ranking   top de tiendas por venta neta o por venta por m2 (orden, limite)
+    GET /kpis/mapa      un punto por municipio: venta neta, número de tiendas y coordenadas
 """
 
 import json
@@ -265,9 +266,58 @@ def kpis_ranking(filtros):
     }
 
 
+# La venta se suma primero por tienda y luego por municipio: así el promedio de las
+# coordenadas es de tiendas (no de filas de agg_ventas_dia, que se repiten por día y canal).
+SQL_MAPA = """
+    WITH ventas AS (
+        SELECT t.tienda_sk, SUM(a.venta_neta) AS venta_neta
+        FROM dw.agg_ventas_dia a
+        JOIN dw.dim_fecha  f ON f.fecha_sk  = a.fecha_sk
+        JOIN dw.dim_tienda t ON t.tienda_sk = a.tienda_sk
+        JOIN dw.dim_canal  c ON c.canal_sk  = a.canal_sk
+        {where}
+        GROUP BY t.tienda_sk
+    )
+    SELECT t.municipio,
+           t.departamento,
+           MIN(t.nombre_zona)  AS zona,
+           AVG(t.latitud)      AS lat,
+           AVG(t.longitud)     AS lng,
+           SUM(v.venta_neta)   AS venta_neta,
+           COUNT(*)            AS tiendas
+    FROM ventas v
+    JOIN dw.dim_tienda t ON t.tienda_sk = v.tienda_sk
+    GROUP BY t.cod_municipio_dane, t.municipio, t.departamento
+    HAVING AVG(t.latitud) IS NOT NULL AND AVG(t.longitud) IS NOT NULL
+    ORDER BY venta_neta DESC, t.municipio
+"""
+
+
+def kpis_mapa(filtros):
+    where, params = condiciones_sql(filtros)
+    filas = consultar(SQL_MAPA.format(where=where), params, todas=True)
+
+    return {
+        "filtros": filtros,
+        "municipios": [
+            {
+                "municipio": municipio,
+                "departamento": departamento,
+                "zona": zona,
+                "lat": round(float(lat), 6),
+                "lng": round(float(lng), 6),
+                "ventaNeta": round(float(venta_neta), 2),
+                "tiendas": int(tiendas),
+            }
+            for municipio, departamento, zona, lat, lng, venta_neta, tiendas in filas
+        ],
+    }
+
+
 RUTAS = {
     "/kpis/resumen": kpis_resumen,
     "/kpis/ranking": kpis_ranking,
+    "/kpis/mapa": kpis_mapa,
 }
 
 

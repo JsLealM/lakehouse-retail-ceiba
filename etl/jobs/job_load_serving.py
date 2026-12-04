@@ -10,6 +10,7 @@ Parámetros del job (los define Terraform en default_arguments):
     --config      ruta del JSON con las tablas y columnas a cargar (etl/config/tablas_serving.json)
 """
 import json
+import logging
 import sys
 
 import boto3
@@ -21,6 +22,16 @@ from pyspark.context import SparkContext
 DRIVER = "org.postgresql.Driver"
 FILAS_POR_LOTE = "5000"
 CONEXIONES_ESCRITURA = "4"
+
+
+# Logger estándar de Python hacia stdout: Glue envía la salida estándar del driver a CloudWatch
+# (grupo /aws-glue/jobs/output). Se fija el nivel INFO solo en el logger propio; el ruido de Spark no pasa por aquí.
+def configurar_logger(nombre):
+    logging.basicConfig(stream=sys.stdout, force=True,
+                        format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+    logger = logging.getLogger(nombre)
+    logger.setLevel(logging.INFO)
+    return logger
 
 
 # Obtiene y decodifica las credenciales de escritura de Neon dw.
@@ -130,7 +141,7 @@ def main():
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "secret_dw", "config"])
     contexto = GlueContext(SparkContext.getOrCreate())
     spark = contexto.spark_session
-    logger = contexto.get_logger()
+    logger = configurar_logger("job_load_serving")
     job = Job(contexto)
     logger.info("main: inicio carga serving")
     leidas = {}

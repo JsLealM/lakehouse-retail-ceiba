@@ -11,6 +11,7 @@ Parámetros del job (los define Terraform en default_arguments):
     --secret_oltp  nombre del secreto con la conexión a Neon (ceiba/neon-oltp)
 """
 import json
+import logging
 import sys
 
 import boto3
@@ -20,8 +21,30 @@ from awsglue.utils import getResolvedOptions
 from pyspark.context import SparkContext
 from pyspark.sql import functions as F
 
+
+# Logger estándar de Python hacia stdout: Glue envía la salida estándar del driver a CloudWatch
+# (grupo /aws-glue/jobs/output). Se fija el nivel INFO solo en el logger propio; el ruido de Spark no pasa por aquí.
+def configurar_logger(nombre):
+    logging.basicConfig(stream=sys.stdout, force=True,
+                        format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+    logger = logging.getLogger(nombre)
+    logger.setLevel(logging.INFO)
+    return logger
+
 # ---------------------------------------------------------------------------
-# Paso 1. Leer los parámetros con los que Glue lanza el job.
+# Paso 1. Crear el contexto de Spark/Glue y fijar la configuración de la sesión.
+# La configuración de Spark se comporta como un import: se fija UNA vez, justo después de los imports y antes
+# de cualquier función, para que toda lectura o escritura posterior ya la use.
+#   partitionOverwriteMode = dynamic: al escribir con partitionBy solo se reemplazan las particiones
+#   fecha_ingesta escritas en esta corrida.
+# ---------------------------------------------------------------------------
+sc = SparkContext.getOrCreate()
+glueContext = GlueContext(sc)
+spark = glueContext.spark_session
+spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+
+# ---------------------------------------------------------------------------
+# Paso 2. Leer los parámetros con los que Glue lanza el job.
 # getResolvedOptions es la forma estándar de Glue: devuelve un diccionario con los valores.
 # ---------------------------------------------------------------------------
 args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "secret_oltp"])
@@ -31,18 +54,15 @@ args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "secret_oltp"])
 raiz = args["bucket"] if args["bucket"].startswith("/") else "s3://" + args["bucket"]
 
 # ---------------------------------------------------------------------------
-# Paso 2. Crear el contexto de Spark/Glue e inicializar el job.
+# Paso 3. Inicializar el job y crear el logger.
 # job.init registra la corrida en Glue; job.commit() al final la cierra como exitosa.
 # ---------------------------------------------------------------------------
-sc = SparkContext.getOrCreate()
-glueContext = GlueContext(sc)
-spark = glueContext.spark_session
 job = Job(glueContext)
 job.init(args["JOB_NAME"], args)
-logger = glueContext.get_logger()
+logger = configurar_logger("job_extract_neon")
 
 # ---------------------------------------------------------------------------
-# Paso 3. Definir qué se extrae.
+# Paso 4. Definir qué se extrae.
 # ---------------------------------------------------------------------------
 TABLAS = [
     "caja", "canal_venta", "categoria", "cliente", "detalle_factura", "factura",
@@ -137,8 +157,6 @@ def main():
             "user": cred["username"], "password": cred["password"],
             "driver": "org.postgresql.Driver", "fetchsize": "10000",
         }
-        # Solo se reemplazan las particiones de fecha escritas en esta corrida.
-        spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
         # Paso 2. Leer cada tabla y guardar su copia en landing.
         for tabla in TABLAS:
             df = leer_tabla_neon(tabla, opciones_jdbc)

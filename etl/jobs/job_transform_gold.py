@@ -1,5 +1,6 @@
 """Construye el modelo estrella y los agregados gold desde silver."""
 import json
+import logging
 import re
 import sys
 
@@ -12,6 +13,26 @@ from pyspark.sql import functions as F
 from gold_transformaciones import (crear_dimension_fecha, crear_dimension_cliente, crear_dimension_clave,
     crear_dimension_hora, crear_dimension_producto, crear_dimension_tienda, crear_dimension_horario,
     crear_hecho_ventas, crear_hecho_pagos, crear_hecho_metas, crear_agregados_ventas, crear_agregado_pagos)
+
+
+# Logger estándar de Python hacia stdout: Glue envía la salida estándar del driver a CloudWatch
+# (grupo /aws-glue/jobs/output). Se fija el nivel INFO solo en el logger propio; el ruido de Spark no pasa por aquí.
+def configurar_logger(nombre):
+    logging.basicConfig(stream=sys.stdout, force=True,
+                        format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+    logger = logging.getLogger(nombre)
+    logger.setLevel(logging.INFO)
+    return logger
+
+# ---------------------------------------------------------------------------
+# Contexto de Spark/Glue y configuración de la sesión.
+# La configuración de Spark se comporta como un import: se fija UNA vez, justo después de los imports y antes
+# de cualquier función, para que toda lectura o escritura posterior ya la use.
+#   timeZone = UTC: las fechas se tratan siempre con la misma referencia horaria.
+# ---------------------------------------------------------------------------
+contexto = GlueContext(SparkContext.getOrCreate())
+spark = contexto.spark_session
+spark.conf.set("spark.sql.session.timeZone", "UTC")
 
 
 # Lee la lista configurada y prepara los DataFrames de silver.
@@ -128,16 +149,13 @@ def validar_totales_gold(datos, tablas, logger):
 
 # Inicializa Glue, construye y valida gold, escribe las tablas y libera la caché.
 def main():
-    # Paso 1. Leer parámetros e inicializar Spark y Glue.
+    # Paso 1. Leer parámetros y crear el logger.
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "lote", "config"])
-    contexto = GlueContext(SparkContext.getOrCreate())
-    spark = contexto.spark_session
-    logger = contexto.get_logger()
+    logger = configurar_logger("job_transform_gold")
     job = Job(contexto)
     logger.info(f"main: inicio lote={args['lote']}")
     try:
         job.init(args["JOB_NAME"], args)
-        spark.conf.set("spark.sql.session.timeZone", "UTC")
         raiz = args["bucket"] if args["bucket"].startswith("/") else "s3://" + args["bucket"]
         # Paso 2. Leer silver y construir el modelo estrella.
         datos = leer_fuentes_silver(spark, raiz, args["config"], logger)

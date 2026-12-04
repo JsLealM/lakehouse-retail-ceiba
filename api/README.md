@@ -7,7 +7,7 @@ Tarea #20. API Gateway (HTTP API) llama a `handler.handler()`. La Lambda lee el 
 | `handler.py` | La Lambda: router por `rawPath`, validación de parámetros y consultas |
 | `requirements.txt` | `psycopg[binary]`, que va en la Layer (boto3 ya viene en Lambda) |
 | `probar_local.py` | Ejecuta el handler en tu PC con un evento de ejemplo, contra Neon dw real |
-| `eventos/*.json` | Eventos de ejemplo de API Gateway |
+| `eventos/*.json` | Eventos de ejemplo de API Gateway, uno por endpoint |
 | `tests/test_handler.py` | Pruebas sin base de datos (conexión falsa) |
 
 ## Endpoints
@@ -15,6 +15,14 @@ Tarea #20. API Gateway (HTTP API) llama a `handler.handler()`. La Lambda lee el 
 | Ruta | Parámetros (todos opcionales) | Respuesta |
 |---|---|---|
 | `GET /kpis/resumen` | `desde`, `hasta` (AAAA-MM-DD), `zona`, `departamento`, `formato`, `canal` | `ventaNeta`, `facturas`, `ticketPromedio`, `unidadesPorTicket` y los `filtros` aplicados |
+| `GET /kpis/ranking` | Los mismos filtros, más `orden` (`ventaNeta` o `ventaPorM2`) y `limite` (1 a 50, por defecto 10) | `tiendas`: tienda, municipio, `ventaNeta` y `ventaPorM2` |
+| `GET /kpis/mapa` | Los mismos filtros | `municipios`: un punto por municipio con coordenadas, `ventaNeta` y número de tiendas |
+| `GET /kpis/tiendas-abiertas` | `zona`, `departamento`, `formato`, `tienda` (no admite fechas ni canal: es la foto de ahora, hora de Bogotá) | `horaBogota`, `abiertas`, `cerradas` y `tiendas` con horario y estado |
+| `GET /kpis/canales-pagos` | Los mismos filtros, menos `canal` | `canales` (venta neta por canal) y `mediosPago` (valor por medio de pago) |
+| `GET /kpis/dia-hora` | Fechas (se toman los meses que tocan), `zona`, `departamento`, `formato`, `tienda` y `festivos` (`true` o `false`, por defecto `false`) | `dias` (Lun a Dom) y `valores`: 7 × 24 con la venta neta, 0 donde no hubo ventas |
+| `GET /kpis/metas` | Fechas, `zona`, `departamento`, `formato`, `tienda` y `agrupar` (`zona` o `tienda`, por defecto `zona`) | `metas`: nombre, `real`, `meta` y `cumplimiento` (`null` si no hay meta) |
+
+`/kpis/productos` (P8) queda pendiente hasta definir la tabla de productos con Jhayder. `tienda` es el código de la tienda (por ejemplo `BOG001`) y sirve en todos los endpoints.
 
 `zona`, `departamento` y `canal` aceptan el código o el nombre (`Andina` o `Z01`). Sin facturas, `ticketPromedio` y `unidadesPorTicket` salen en `null`, no en 0.
 

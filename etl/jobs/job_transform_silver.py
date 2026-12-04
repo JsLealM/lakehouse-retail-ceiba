@@ -1,16 +1,39 @@
 """Transforma bronze en silver; requiere configuración y módulo auxiliar en S3.
 
 Cada corrida reconstruye silver desde bronze: si falla a mitad, basta con volver a correrla."""
+import logging
 import sys
 
 from awsglue.context import GlueContext
 from awsglue.job import Job
 from awsglue.utils import getResolvedOptions
-from pyspark.context import SparkContext
+from pyspark.sql import SparkSession
 
 from silver_transformaciones import (leer_configuracion_json, leer_fuente_bronze,
     normalizar_catalogo_bronze, deduplicar_llaves_negocio, procesar_lote_transaccional, reconciliar_lotes_bronze,
     preparar_particiones_silver, escribir_parquet_silver)
+
+
+# Logger estándar de Python hacia stdout: Glue envía la salida estándar del driver a CloudWatch
+# (grupo /aws-glue/jobs/output). Se fija el nivel INFO solo en el logger propio; el ruido de Spark no pasa por aquí.
+def configurar_logger(nombre):
+    logging.basicConfig(stream=sys.stdout, force=True,
+                        format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+    logger = logging.getLogger(nombre)
+    logger.setLevel(logging.INFO)
+    return logger
+
+# ---------------------------------------------------------------------------
+# Contexto de Spark/Glue y configuración de la sesión.
+# La configuración de Spark se comporta como un import: se fija UNA vez, justo después de los imports y antes
+# de cualquier función, para que toda lectura o escritura posterior ya la use.
+#   timeZone = UTC: las fechas se convierten a hora de Bogotá explícitamente, partiendo de UTC.
+#   partitionOverwriteMode = static: el overwrite reemplaza la tabla completa (silver se reconstruye
+#   desde bronze en cada corrida).
+# ---------------------------------------------------------------------------
+spark = SparkSession.builder.getOrCreate()
+spark.conf.set("spark.sql.session.timeZone", "UTC")
+spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")
 
 
 # Comprueba qué lotes de bronze están completos y no tienen huecos.
@@ -88,18 +111,14 @@ def transformar_tablas(spark, raiz, pedido, fuentes, reglas, logger):
 
 # Inicializa Glue, carga reglas, reconstruye silver y libera los datos persistidos.
 def main():
-    # Paso 1. Leer parámetros y preparar el contexto de Glue.
+    # Paso 1. Leer parámetros y crear el logger.
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "lote", "config", "fuentes"])
-    contexto = GlueContext(SparkContext.getOrCreate())
-    spark = contexto.spark_session
-    logger = contexto.get_logger()
+    logger = configurar_logger("job_transform_silver")
+    contexto = GlueContext(spark.sparkContext)
     job = Job(contexto)
     logger.info(f"main: inicio lote={args['lote']}")
     try:
         job.init(args["JOB_NAME"], args)
-        spark.conf.set("spark.sql.session.timeZone", "UTC")
-        # static: el overwrite reemplaza la tabla completa (silver se reconstruye desde bronze en cada corrida).
-        spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")
         raiz = args["bucket"] if args["bucket"].startswith("/") else "s3://" + args["bucket"]
         # Paso 2. Leer reglas y fuentes, y construir las tablas limpias.
         reglas = leer_configuracion_json(spark, args["config"], logger)

@@ -18,6 +18,7 @@ Parámetros del job:
     --lote     full | lote_01 | lote_02 | lote_03 | catalogos
     --config   ruta del JSON con las fuentes de cada lote (s3://<artifacts>/scripts/config/fuentes_bronze.json)
 """
+import logging
 import sys
 
 from awsglue.context import GlueContext
@@ -25,6 +26,16 @@ from awsglue.job import Job
 from awsglue.utils import getResolvedOptions
 from pyspark.context import SparkContext
 from pyspark.sql import functions as F
+
+
+# Logger estándar de Python hacia stdout: Glue envía la salida estándar del driver a CloudWatch
+# (grupo /aws-glue/jobs/output). Se fija el nivel INFO solo en el logger propio; el ruido de Spark no pasa por aquí.
+def configurar_logger(nombre):
+    logging.basicConfig(stream=sys.stdout, force=True,
+                        format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+    logger = logging.getLogger(nombre)
+    logger.setLevel(logging.INFO)
+    return logger
 
 # ---------------------------------------------------------------------------
 # Paso 1. Leer los parámetros con los que Glue lanza el job.
@@ -44,7 +55,7 @@ glueContext = GlueContext(sc)
 spark = glueContext.spark_session
 job = Job(glueContext)
 job.init(args["JOB_NAME"], args)
-logger = glueContext.get_logger()
+logger = configurar_logger("job_load_bronze")
 
 # Leer el catálogo externo y rechazar lotes sin fuentes antes de escribir datos.
 # Selecciona en el JSON las fuentes correspondientes al lote solicitado.

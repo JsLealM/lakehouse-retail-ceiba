@@ -38,7 +38,7 @@ aws glue get-job-run --job-name <job> --run-id <JobRunId> \
 - `job_extract_neon` hace la carga full desde Neon y **se ejecuta una sola vez**.
 - `job_load_bronze` acepta `full`, `lote_01`, `lote_02`, `lote_03` y `catalogos`, y valida que bronze tenga las mismas filas que landing.
 - `job_transform_silver` reconstruye silver con todos los lotes completos de bronze; `--lote` indica qué lote debe existir. Con `catalogos` solo reescribe los catálogos.
-- Los logs de cada función quedan en CloudWatch (logs continuos de Glue). Costo de una corrida: `DPUSeconds / 3600 × 0,44 USD`.
+- Los logs de cada función salen por el logger estándar de Python hacia stdout y quedan en CloudWatch, grupo `/aws-glue/jobs/output` (flujo con el ID de la corrida). Los errores con traza completa también aparecen en `/aws-glue/jobs/error`. Costo de una corrida: `DPUSeconds / 3600 × 0,44 USD`.
 
 ## 3. Crawlers y conteos en Athena
 

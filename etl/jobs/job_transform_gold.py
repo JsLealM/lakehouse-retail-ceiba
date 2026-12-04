@@ -7,8 +7,7 @@ import sys
 from awsglue.context import GlueContext
 from awsglue.job import Job
 from awsglue.utils import getResolvedOptions
-from pyspark.context import SparkContext
-from pyspark.sql import functions as F
+from pyspark.sql import SparkSession, functions as F
 
 from gold_transformaciones import (crear_dimension_fecha, crear_dimension_cliente, crear_dimension_clave,
     crear_dimension_hora, crear_dimension_producto, crear_dimension_tienda, crear_dimension_horario,
@@ -30,8 +29,7 @@ def configurar_logger(nombre):
 # de cualquier función, para que toda lectura o escritura posterior ya la use.
 #   timeZone = UTC: las fechas se tratan siempre con la misma referencia horaria.
 # ---------------------------------------------------------------------------
-contexto = GlueContext(SparkContext.getOrCreate())
-spark = contexto.spark_session
+spark = SparkSession.builder.getOrCreate()
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 
 
@@ -152,6 +150,7 @@ def main():
     # Paso 1. Leer parámetros y crear el logger.
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "lote", "config"])
     logger = configurar_logger("job_transform_gold")
+    contexto = GlueContext(spark.sparkContext)
     job = Job(contexto)
     logger.info(f"main: inicio lote={args['lote']}")
     try:

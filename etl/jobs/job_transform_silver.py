@@ -7,7 +7,7 @@ import sys
 from awsglue.context import GlueContext
 from awsglue.job import Job
 from awsglue.utils import getResolvedOptions
-from pyspark.context import SparkContext
+from pyspark.sql import SparkSession
 
 from silver_transformaciones import (leer_configuracion_json, leer_fuente_bronze,
     normalizar_catalogo_bronze, deduplicar_llaves_negocio, procesar_lote_transaccional, reconciliar_lotes_bronze,
@@ -31,8 +31,7 @@ def configurar_logger(nombre):
 #   partitionOverwriteMode = static: el overwrite reemplaza la tabla completa (silver se reconstruye
 #   desde bronze en cada corrida).
 # ---------------------------------------------------------------------------
-contexto = GlueContext(SparkContext.getOrCreate())
-spark = contexto.spark_session
+spark = SparkSession.builder.getOrCreate()
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")
 
@@ -115,6 +114,7 @@ def main():
     # Paso 1. Leer parámetros y crear el logger.
     args = getResolvedOptions(sys.argv, ["JOB_NAME", "bucket", "lote", "config", "fuentes"])
     logger = configurar_logger("job_transform_silver")
+    contexto = GlueContext(spark.sparkContext)
     job = Job(contexto)
     logger.info(f"main: inicio lote={args['lote']}")
     try:

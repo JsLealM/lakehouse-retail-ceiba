@@ -119,7 +119,7 @@ def test_sin_facturas_devuelve_null_y_no_divide_por_cero(monkeypatch):
     [
         ({"desde": "julio"}, "AAAA-MM-DD"),
         ({"desde": "2026-08-01", "hasta": "2026-07-01"}, "posterior"),
-        ({"tienda": "BOG001"}, "no reconocidos"),
+        ({"sucursal": "BOG001"}, "no reconocidos"),
         ({"formato": "x" * 61}, "muy largo"),
     ],
 )
@@ -356,3 +356,132 @@ def test_tiendas_abiertas_sin_tiendas_devuelve_ceros(monkeypatch):
     monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, []))
     c = cuerpo(handler.handler(evento("/kpis/tiendas-abiertas"), None))
     assert (c["abiertas"], c["cerradas"], c["tiendas"]) == (0, 0, [])
+
+
+# --- Respuestas con varias consultas y tablas de año/mes ----------------------------------------
+
+
+class CursorSecuencia(CursorFalso):
+    """Devuelve un resultado distinto en cada fetchall (para endpoints con 2 consultas)."""
+
+    def __init__(self, resultados):
+        super().__init__(None)
+        self.resultados = list(resultados)
+
+    def fetchall(self):
+        return self.resultados.pop(0)
+
+
+def conexion_secuencia(monkeypatch, *resultados):
+    con = ConexionFalsa(None)
+    con.cursor_falso = CursorSecuencia(resultados)
+    monkeypatch.setattr(handler, "_conexion", con)
+    return con
+
+
+# --- /kpis/canales-pagos -------------------------------------------------------------------------
+
+
+def test_canales_pagos_devuelve_canales_y_medios(monkeypatch):
+    con = conexion_secuencia(
+        monkeypatch,
+        [("Tienda física", Decimal("7800000.00")), ("Web", Decimal("1300000.50"))],
+        [("Efectivo", Decimal("5000000.00")), ("Tarjeta débito", Decimal("4100000.50"))],
+    )
+    r = handler.handler(evento("/kpis/canales-pagos", params={"desde": "2026-07-01", "zona": "Andina"}), None)
+    assert r["statusCode"] == 200
+    c = cuerpo(r)
+    assert c["canales"] == [
+        {"canal": "Tienda física", "ventaNeta": 7800000.0},
+        {"canal": "Web", "ventaNeta": 1300000.5},
+    ]
+    assert c["mediosPago"][0] == {"medio": "Efectivo", "valor": 5000000.0}
+    # Dos consultas, las dos parametrizadas con los mismos filtros.
+    assert len(con.cursor_falso.ejecutado) == 2
+    for sql, params in con.cursor_falso.ejecutado:
+        assert "Andina" not in sql and params == [date(2026, 7, 1), "Andina", "Andina"]
+
+
+def test_canales_pagos_no_acepta_canal(monkeypatch):
+    con = conexion_secuencia(monkeypatch, [], [])
+    r = handler.handler(evento("/kpis/canales-pagos", params={"canal": "Web"}), None)
+    assert r["statusCode"] == 400
+    assert con.cursor_falso.ejecutado == []
+
+
+# --- /kpis/dia-hora ------------------------------------------------------------------------------
+
+
+def test_dia_hora_arma_cuadricula_de_7_por_24(monkeypatch):
+    con = conexion_secuencia(monkeypatch, [(1, 12, Decimal("500.50")), (7, 23, Decimal("90.00"))])
+    r = handler.handler(evento("/kpis/dia-hora", params={"desde": "2026-07-15", "hasta": "2026-07-31"}), None)
+    c = cuerpo(r)
+    assert c["dias"] == ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+    assert len(c["valores"]) == 7 and all(len(fila) == 24 for fila in c["valores"])
+    assert c["valores"][0][12] == 500.5 and c["valores"][6][23] == 90.0
+    assert c["valores"][3][5] == 0.0  # sin ventas: 0
+    assert c["festivos"] is False
+    # Por defecto días normales; el rango se pasa al primer día del mes de 'desde'.
+    sql, params = con.cursor_falso.ejecutado[-1]
+    assert "h.es_festivo = %s" in sql and "make_date(h.anio::int, h.mes::int, 1)" in sql
+    assert params == [False, date(2026, 7, 1), date(2026, 7, 31)]
+
+
+def test_dia_hora_festivos_y_tienda(monkeypatch):
+    con = conexion_secuencia(monkeypatch, [])
+    r = handler.handler(evento("/kpis/dia-hora", params={"festivos": "true", "tienda": "BOG001"}), None)
+    assert cuerpo(r)["festivos"] is True
+    sql, params = con.cursor_falso.ejecutado[-1]
+    assert "BOG001" not in sql and params == [True, "BOG001"]
+
+
+@pytest.mark.parametrize("params", [{"festivos": "si"}, {"canal": "Web"}, {"limite": "5"}])
+def test_dia_hora_rechaza_parametros_invalidos(monkeypatch, params):
+    con = conexion_secuencia(monkeypatch, [])
+    assert handler.handler(evento("/kpis/dia-hora", params=params), None)["statusCode"] == 400
+    assert con.cursor_falso.ejecutado == []
+
+
+# --- /kpis/metas ---------------------------------------------------------------------------------
+
+
+def test_metas_por_zona_calcula_cumplimiento_y_null_sin_meta(monkeypatch):
+    con = conexion_secuencia(
+        monkeypatch,
+        [
+            ("Andina", Decimal("900.00"), Decimal("1000.00")),
+            ("Caribe", Decimal("1200.00"), Decimal("1000.00")),
+            ("Orinoquía", Decimal("300.00"), Decimal("0")),
+        ],
+    )
+    r = handler.handler(evento("/kpis/metas", params={"desde": "2026-07-01", "hasta": "2026-07-31"}), None)
+    c = cuerpo(r)
+    assert c["agrupar"] == "zona"
+    assert [m["cumplimiento"] for m in c["metas"]] == [0.9, 1.2, None]
+    assert c["metas"][0] == {"nombre": "Andina", "real": 900.0, "meta": 1000.0, "cumplimiento": 0.9}
+    sql, params = con.cursor_falso.ejecutado[-1]
+    assert "t.nombre_zona" in sql
+    # Orden de los parámetros: venta (desde, hasta), meta (mes de desde, hasta).
+    assert params == [date(2026, 7, 1), date(2026, 7, 31), date(2026, 7, 1), date(2026, 7, 31)]
+
+
+def test_metas_por_tienda_con_filtros(monkeypatch):
+    con = conexion_secuencia(monkeypatch, [])
+    r = handler.handler(evento("/kpis/metas", params={"agrupar": "tienda", "zona": "Andina"}), None)
+    assert r["statusCode"] == 200 and cuerpo(r)["agrupar"] == "tienda"
+    sql, params = con.cursor_falso.ejecutado[-1]
+    assert "t.cod_tienda AS nombre" in sql
+    assert "Andina" not in sql and params == ["Andina", "Andina"]
+
+
+@pytest.mark.parametrize("params", [{"agrupar": "region"}, {"canal": "Web"}, {"orden": "ventaNeta"}])
+def test_metas_rechaza_parametros_invalidos(monkeypatch, params):
+    con = conexion_secuencia(monkeypatch, [])
+    assert handler.handler(evento("/kpis/metas", params=params), None)["statusCode"] == 400
+    assert con.cursor_falso.ejecutado == []
+
+
+def test_tienda_filtra_en_resumen_con_parametro(conexion):
+    handler.handler(evento(params={"tienda": "BOG001"}), None)
+    sql, params = conexion.cursor_falso.ejecutado[-1]
+    assert "t.cod_tienda = %s" in sql and "BOG001" not in sql and params == ["BOG001"]

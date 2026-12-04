@@ -13,6 +13,9 @@ Endpoints:
     GET /kpis/ranking   top de tiendas por venta neta o por venta por m2 (orden, limite)
     GET /kpis/mapa      un punto por municipio: venta neta, número de tiendas y coordenadas
     GET /kpis/tiendas-abiertas   qué tiendas están abiertas ahora (hora de Bogotá)
+    GET /kpis/canales-pagos      venta neta por canal y valor pagado por medio de pago
+    GET /kpis/dia-hora           cuadrícula día de la semana × hora (días normales o festivos)
+    GET /kpis/metas              venta real contra meta mensual, por zona o por tienda
 """
 
 import json
@@ -38,13 +41,26 @@ _conexion = None
 # Los filtros de texto solo admiten letras, números, espacios, guiones y puntos.
 # Aun así, nunca se pegan al SQL: van siempre como parámetros.
 PATRON_TEXTO = re.compile(r"^[\w .\-]{1,60}$")
-FILTROS_TEXTO = ("zona", "departamento", "formato", "canal")
+FILTROS_TEXTO = ("zona", "departamento", "formato", "canal", "tienda")
 
 # Parámetros que solo acepta una ruta (el resto de rutas los rechaza con 400).
-PARAMETROS_EXTRA = {"/kpis/ranking": ("orden", "limite")}
+PARAMETROS_EXTRA = {
+    "/kpis/ranking": ("orden", "limite"),
+    "/kpis/dia-hora": ("festivos",),
+    "/kpis/metas": ("agrupar",),
+}
 # Filtros que una ruta NO usa: se rechazan con 400 en vez de ignorarlos en silencio.
 # Tiendas abiertas es una foto de "ahora": no tiene rango de fechas ni canal.
-PARAMETROS_NO_APLICAN = {"/kpis/tiendas-abiertas": ("desde", "hasta", "canal")}
+# Canales y pagos muestra todos los canales; las horas y las metas no se guardan por canal.
+PARAMETROS_NO_APLICAN = {
+    "/kpis/tiendas-abiertas": ("desde", "hasta", "canal"),
+    "/kpis/canales-pagos": ("canal",),
+    "/kpis/dia-hora": ("canal",),
+    "/kpis/metas": ("canal",),
+}
+# Agrupación permitida en metas -> columna del SQL. El texto del usuario nunca entra al SQL.
+AGRUPAR_METAS = {"zona": "t.nombre_zona", "tienda": "t.cod_tienda"}
+DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 # Orden permitido -> columna del SQL. El texto del usuario nunca entra al SQL.
 ORDEN_RANKING = {"ventaNeta": "venta_neta", "ventaPorM2": "venta_por_m2"}
 LIMITE_RANKING = 10
@@ -163,6 +179,16 @@ def leer_filtros(parametros, extras=(), no_aplican=()):
             raise ErrorDeParametros("'orden' debe ser ventaNeta o ventaPorM2")
         filtros["orden"] = parametros["orden"]
 
+    if "festivos" in extras and parametros.get("festivos"):
+        if parametros["festivos"] not in ("true", "false"):
+            raise ErrorDeParametros("'festivos' debe ser true o false")
+        filtros["festivos"] = parametros["festivos"] == "true"
+
+    if "agrupar" in extras and parametros.get("agrupar"):
+        if parametros["agrupar"] not in AGRUPAR_METAS:
+            raise ErrorDeParametros("'agrupar' debe ser zona o tienda")
+        filtros["agrupar"] = parametros["agrupar"]
+
     if "limite" in extras and parametros.get("limite"):
         try:
             limite = int(parametros["limite"])
@@ -180,8 +206,8 @@ def leer_filtros(parametros, extras=(), no_aplican=()):
     return filtros
 
 
-def condiciones_sql(filtros):
-    """Arma el WHERE con fragmentos fijos y %s. Los valores van aparte, en params."""
+def lista_condiciones(filtros):
+    """Condiciones fijas con %s (sin la palabra WHERE). Los valores van aparte, en params."""
     condiciones, params = [], []
     if "desde" in filtros:
         condiciones.append("f.fecha >= %s")
@@ -201,8 +227,38 @@ def condiciones_sql(filtros):
     if "canal" in filtros:
         condiciones.append("(c.cod_canal = %s OR c.nombre = %s)")
         params += [filtros["canal"]] * 2
+    if "tienda" in filtros:
+        condiciones.append("t.cod_tienda = %s")
+        params.append(filtros["tienda"])
+    return condiciones, params
+
+
+def condiciones_sql(filtros):
+    """Arma el WHERE con fragmentos fijos y %s. Los valores van aparte, en params."""
+    condiciones, params = lista_condiciones(filtros)
     where = ("WHERE " + " AND ".join(condiciones)) if condiciones else ""
     return where, params
+
+
+def sin_fechas(filtros):
+    """Filtros de tienda solamente: para tablas que guardan año y mes en vez de fecha."""
+    return {k: v for k, v in filtros.items() if k not in ("desde", "hasta")}
+
+
+def condiciones_mes(filtros, alias):
+    """Condiciones por mes sobre una tabla con columnas anio y mes (agg_ventas_hora, fact_metas).
+
+    Cuenta los meses que toca el rango: desde el mes de 'desde' hasta el mes de 'hasta'.
+    """
+    condiciones, params = [], []
+    primero = f"make_date({alias}.anio::int, {alias}.mes::int, 1)"
+    if "desde" in filtros:
+        condiciones.append(f"{primero} >= %s")
+        params.append(filtros["desde"].replace(day=1))
+    if "hasta" in filtros:
+        condiciones.append(f"{primero} <= %s")
+        params.append(filtros["hasta"])
+    return condiciones, params
 
 
 SQL_RESUMEN = """
@@ -386,11 +442,145 @@ def kpis_tiendas_abiertas(filtros):
     }
 
 
+# Canales: todos los canales con su venta. Medios de pago: valor pagado por cada medio.
+# Los dos usan los mismos filtros (el canal no aplica: la dona muestra la mezcla completa).
+SQL_CANALES = """
+    SELECT c.nombre, SUM(a.venta_neta) AS venta_neta
+    FROM dw.agg_ventas_dia a
+    JOIN dw.dim_fecha  f ON f.fecha_sk  = a.fecha_sk
+    JOIN dw.dim_tienda t ON t.tienda_sk = a.tienda_sk
+    JOIN dw.dim_canal  c ON c.canal_sk  = a.canal_sk
+    {where}
+    GROUP BY c.canal_sk, c.nombre
+    ORDER BY venta_neta DESC, c.nombre
+"""
+
+SQL_MEDIOS_PAGO = """
+    SELECT m.nombre, SUM(p.valor) AS valor
+    FROM dw.agg_pagos_dia p
+    JOIN dw.dim_fecha      f ON f.fecha_sk      = p.fecha_sk
+    JOIN dw.dim_tienda     t ON t.tienda_sk     = p.tienda_sk
+    JOIN dw.dim_medio_pago m ON m.medio_pago_sk = p.medio_pago_sk
+    {where}
+    GROUP BY m.medio_pago_sk, m.nombre
+    ORDER BY valor DESC, m.nombre
+"""
+
+
+def kpis_canales_pagos(filtros):
+    where, params = condiciones_sql(filtros)
+    canales = consultar(SQL_CANALES.format(where=where), params, todas=True)
+    medios = consultar(SQL_MEDIOS_PAGO.format(where=where), params, todas=True)
+
+    return {
+        "filtros": filtros,
+        "canales": [{"canal": nombre, "ventaNeta": round(float(v), 2)} for nombre, v in canales],
+        "mediosPago": [{"medio": nombre, "valor": round(float(v), 2)} for nombre, v in medios],
+    }
+
+
+# agg_ventas_hora guarda año y mes (no fecha) por tienda, día de la semana, hora y si fue festivo.
+SQL_DIA_HORA = """
+    SELECT h.dia_semana, h.hora_sk, SUM(h.venta_neta) AS venta_neta
+    FROM dw.agg_ventas_hora h
+    JOIN dw.dim_tienda t ON t.tienda_sk = h.tienda_sk
+    {where}
+    GROUP BY h.dia_semana, h.hora_sk
+"""
+
+
+def kpis_dia_hora(filtros):
+    festivos = filtros.get("festivos", False)
+    condiciones, params = ["h.es_festivo = %s"], [festivos]
+    mes, params_mes = condiciones_mes(filtros, "h")
+    tienda, params_tienda = lista_condiciones(sin_fechas(filtros))
+    condiciones += mes + tienda
+    params += params_mes + params_tienda
+    where = "WHERE " + " AND ".join(condiciones)
+    filas = consultar(SQL_DIA_HORA.format(where=where), params, todas=True)
+
+    # Cuadrícula completa de 7 días × 24 horas: lo que no vendió queda en 0.
+    valores = [[0.0] * 24 for _ in DIAS_SEMANA]
+    for dia_semana, hora, venta_neta in filas:
+        valores[dia_semana - 1][hora] = round(float(venta_neta), 2)
+
+    return {"filtros": filtros, "festivos": festivos, "dias": DIAS_SEMANA, "valores": valores}
+
+
+# Venta real (agg_ventas_dia) contra la meta (fact_metas) de los meses que toca el rango.
+# La meta es mensual completa: si el rango no cubre el mes entero, la comparación es parcial.
+SQL_METAS = """
+    WITH venta AS (
+        SELECT a.tienda_sk, SUM(a.venta_neta) AS venta_neta
+        FROM dw.agg_ventas_dia a
+        JOIN dw.dim_fecha f ON f.fecha_sk = a.fecha_sk
+        {where_venta}
+        GROUP BY a.tienda_sk
+    ),
+    meta AS (
+        SELECT m.tienda_sk, SUM(m.meta_venta) AS meta_venta
+        FROM dw.fact_metas m
+        {where_meta}
+        GROUP BY m.tienda_sk
+    )
+    SELECT {nombre} AS nombre,
+           COALESCE(SUM(v.venta_neta), 0)  AS venta_real,
+           COALESCE(SUM(me.meta_venta), 0) AS meta_venta
+    FROM dw.dim_tienda t
+    LEFT JOIN venta v  ON v.tienda_sk  = t.tienda_sk
+    LEFT JOIN meta  me ON me.tienda_sk = t.tienda_sk
+    {where}
+    GROUP BY {nombre}
+    HAVING COALESCE(SUM(v.venta_neta), 0) > 0 OR COALESCE(SUM(me.meta_venta), 0) > 0
+    ORDER BY {nombre}
+"""
+
+
+def kpis_metas(filtros):
+    agrupar = filtros.get("agrupar", "zona")
+    cond_venta, params_venta = [], []
+    if "desde" in filtros:
+        cond_venta.append("f.fecha >= %s")
+        params_venta.append(filtros["desde"])
+    if "hasta" in filtros:
+        cond_venta.append("f.fecha <= %s")
+        params_venta.append(filtros["hasta"])
+    cond_meta, params_meta = condiciones_mes(filtros, "m")
+    where_tienda, params_tienda = condiciones_sql(sin_fechas(filtros))
+
+    sql = SQL_METAS.format(
+        # {nombre} sale de AGRUPAR_METAS (valores fijos), no del texto del usuario.
+        nombre=AGRUPAR_METAS[agrupar],
+        where_venta=("WHERE " + " AND ".join(cond_venta)) if cond_venta else "",
+        where_meta=("WHERE " + " AND ".join(cond_meta)) if cond_meta else "",
+        where=where_tienda,
+    )
+    filas = consultar(sql, params_venta + params_meta + params_tienda, todas=True)
+
+    return {
+        "filtros": filtros,
+        "agrupar": agrupar,
+        "metas": [
+            {
+                "nombre": nombre,
+                "real": round(float(real), 2),
+                "meta": round(float(meta), 2),
+                # Sin meta no hay cumplimiento: null, no 0.
+                "cumplimiento": round(float(real) / float(meta), 4) if meta else None,
+            }
+            for nombre, real, meta in filas
+        ],
+    }
+
+
 RUTAS = {
     "/kpis/resumen": kpis_resumen,
     "/kpis/ranking": kpis_ranking,
     "/kpis/mapa": kpis_mapa,
     "/kpis/tiendas-abiertas": kpis_tiendas_abiertas,
+    "/kpis/canales-pagos": kpis_canales_pagos,
+    "/kpis/dia-hora": kpis_dia_hora,
+    "/kpis/metas": kpis_metas,
 }
 
 

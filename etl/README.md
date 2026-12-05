@@ -69,9 +69,9 @@ erDiagram
 
 | Tabla agregada | Grano | Filas (full + lotes 1 y 2) | Preguntas de negocio |
 |---|---|---:|---|
-| `agg_ventas_dia` | `fecha_sk × tienda_sk × canal_sk` | — | P1 resumen, P2 ranking, P3 mapa, P5 canales, P7 metas |
-| `agg_ventas_hora` | `anio × mes × tienda_sk × dia_semana × hora_sk × es_festivo` | — | P6 día × hora y festivos |
-| `agg_pagos_dia` | `fecha_sk × tienda_sk × medio_pago_sk` | — | P5 medios de pago |
+| `agg_ventas_dia` | `fecha_sk × tienda_sk × canal_sk` | 154 690 | P1 resumen, P2 ranking, P3 mapa, P5 canales, P7 metas |
+| `agg_ventas_hora` | `anio × mes × tienda_sk × dia_semana × hora_sk × es_festivo` | 239 348 | P6 día × hora y festivos |
+| `agg_pagos_dia` | `fecha_sk × tienda_sk × medio_pago_sk` | 329 412 | P5 medios de pago |
 | `agg_ventas_categoria_mes` | `anio × mes × tienda_sk × cod_categoria × es_marca_propia` | 200 761 | P8 top categorías y marca propia |
 | `agg_ventas_marca_mes` | `anio × mes × tienda_sk × cod_marca × es_marca_propia` | 666 694 | P8 top marcas y peso marca propia |
 

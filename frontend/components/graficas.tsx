@@ -164,6 +164,29 @@ export const ESCALA = ["#f87171", "#facc15", "#4ade80"];
 export const colorEscala = (proporcion: number) =>
   ESCALA[Math.min(ESCALA.length - 1, Math.floor(proporcion * ESCALA.length))];
 
+// Leyenda del mapa: explica el color, el tamaño del punto y el clic.
+export function LeyendaMapa({ conClic }: { conClic: boolean }) {
+  const niveles = [
+    { color: ESCALA[2], texto: "Verde: más de dos tercios de la venta del municipio que más vende" },
+    { color: ESCALA[1], texto: "Amarillo: entre un tercio y dos tercios" },
+    { color: ESCALA[0], texto: "Rojo: menos de un tercio" },
+  ];
+  return (
+    <div className="flex flex-col gap-1 text-xs text-slate-600">
+      <ul className="flex flex-col gap-1">
+        {niveles.map((n) => (
+          <li key={n.texto} className="flex items-center gap-1.5">
+            <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: n.color }} />
+            {n.texto}
+          </li>
+        ))}
+      </ul>
+      <p>Tamaño del punto = venta neta del municipio.</p>
+      {conClic && <p>Haz clic en un punto (o en un municipio de la lista) para filtrar todo el tablero a ese municipio.</p>}
+    </div>
+  );
+}
+
 export function LeyendaEscala() {
   return (
     <div className="flex items-center gap-1.5 text-xs text-slate-500">

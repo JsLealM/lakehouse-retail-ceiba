@@ -7,6 +7,7 @@ export interface Filtros {
   periodo: string; // "2026-07", "2026-08", "2026-09"
   zona: string; // "Todas" o nombre de la zona
   departamento: string; // "Todos" o código DANE del departamento ("11" = Bogotá, D.C.)
+  municipio: string; // "Todos" o código DANE del municipio, 5 dígitos (se elige con clic en el mapa)
   formato: string; // "Todos" o formato de tienda (EXPRESS, SUPER, HIPER)
   canal: string; // "Todos" o código del canal (TIE, ECO, APP, DOM)
   tienda: string; // "Todas" o código de tienda
@@ -33,6 +34,7 @@ export interface RespuestaRanking {
 
 // GET /kpis/mapa: un punto por municipio con coordenadas
 export interface FilaMapa {
+  codMunicipio: string; // código DANE de 5 dígitos: es el valor del filtro `municipio`
   municipio: string;
   departamento: string;
   zona: string;

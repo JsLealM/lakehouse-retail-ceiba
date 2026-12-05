@@ -45,7 +45,7 @@ export function parametros(
     desde: `${f.periodo}-01`,
     hasta: `${f.periodo}-${String(ultimoDia).padStart(2, "0")}`,
   };
-  for (const campo of ["zona", "departamento", "formato", "canal", "tienda"] as const) {
+  for (const campo of ["zona", "departamento", "municipio", "formato", "canal", "tienda"] as const) {
     if (!TODOS.includes(f[campo])) todos[campo] = f[campo];
   }
   Object.assign(todos, extras);

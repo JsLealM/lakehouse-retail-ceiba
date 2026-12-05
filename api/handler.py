@@ -349,7 +349,6 @@ SQL_MAPA = """
     FROM ventas v
     JOIN dw.dim_tienda t ON t.tienda_sk = v.tienda_sk
     GROUP BY t.cod_municipio_dane, t.municipio, t.departamento
-    HAVING AVG(t.latitud) IS NOT NULL AND AVG(t.longitud) IS NOT NULL
     ORDER BY venta_neta DESC, t.municipio
 """
 
@@ -358,9 +357,16 @@ def kpis_mapa(filtros):
     where, params = condiciones_sql(filtros)
     filas = consultar(SQL_MAPA.format(where=where), params, todas=True)
 
-    return {
-        "filtros": filtros,
-        "municipios": [
+    # Un municipio sin coordenadas no se puede dibujar, pero su venta existe: se devuelve aparte
+    # como "ventas sin ubicación" para que el total del mapa cuadre con el resumen.
+    municipios = []
+    sin_ubicacion = {"ventaNeta": 0.0, "tiendas": 0}
+    for municipio, departamento, zona, lat, lng, venta_neta, tiendas in filas:
+        if lat is None or lng is None:
+            sin_ubicacion["ventaNeta"] = round(sin_ubicacion["ventaNeta"] + float(venta_neta), 2)
+            sin_ubicacion["tiendas"] += int(tiendas)
+            continue
+        municipios.append(
             {
                 "municipio": municipio,
                 "departamento": departamento,
@@ -370,9 +376,9 @@ def kpis_mapa(filtros):
                 "ventaNeta": round(float(venta_neta), 2),
                 "tiendas": int(tiendas),
             }
-            for municipio, departamento, zona, lat, lng, venta_neta, tiendas in filas
-        ],
-    }
+        )
+
+    return {"filtros": filtros, "municipios": municipios, "sinUbicacion": sin_ubicacion}
 
 
 # "Ahora" se calcula en la base con la hora de Bogotá: la Lambda corre en UTC y el dw

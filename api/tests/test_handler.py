@@ -282,14 +282,27 @@ def test_mapa_devuelve_un_punto_por_municipio(conexion_mapa):
         "lat": 4.711, "lng": -74.072, "ventaNeta": 6200000.0, "tiendas": 1,
     }
     assert municipios[1]["tiendas"] == 2
+    assert cuerpo(r)["sinUbicacion"] == {"ventaNeta": 0.0, "tiendas": 0}
 
 
 def test_mapa_filtra_con_parametros_y_no_concatena(conexion_mapa):
     handler.handler(evento("/kpis/mapa", params={"zona": "Andina", "desde": "2026-07-01"}), None)
     sql, params = conexion_mapa.cursor_falso.ejecutado[-1]
     assert "Andina" not in sql and "%s" in sql
-    assert "HAVING AVG(t.latitud) IS NOT NULL" in sql  # sin coordenadas no hay punto en el mapa
     assert params == [date(2026, 7, 1), "Andina", "Andina"]
+
+
+def test_mapa_separa_las_ventas_de_municipios_sin_coordenadas(monkeypatch):
+    # Caso Lorica: la tienda no tiene coordenadas, pero su venta no se pierde.
+    filas = [
+        ("Bogotá", "Bogotá D.C.", "Andina", Decimal("4.711"), Decimal("-74.072"), Decimal("6200000.00"), 1),
+        ("Lorica", "Córdoba", "Caribe", None, None, Decimal("90007281.55"), 1),
+        ("Otro", "Córdoba", "Caribe", None, None, Decimal("10.45"), 2),
+    ]
+    monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, filas))
+    c = cuerpo(handler.handler(evento("/kpis/mapa"), None))
+    assert [m["municipio"] for m in c["municipios"]] == ["Bogotá"]
+    assert c["sinUbicacion"] == {"ventaNeta": 90007292.0, "tiendas": 3}
 
 
 def test_mapa_no_acepta_orden_ni_limite(conexion_mapa):
@@ -300,7 +313,8 @@ def test_mapa_no_acepta_orden_ni_limite(conexion_mapa):
 
 def test_mapa_sin_ventas_devuelve_lista_vacia(monkeypatch):
     monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, []))
-    assert cuerpo(handler.handler(evento("/kpis/mapa"), None))["municipios"] == []
+    c = cuerpo(handler.handler(evento("/kpis/mapa"), None))
+    assert c["municipios"] == [] and c["sinUbicacion"] == {"ventaNeta": 0.0, "tiendas": 0}
 
 
 # --- /kpis/tiendas-abiertas ----------------------------------------------------------------------

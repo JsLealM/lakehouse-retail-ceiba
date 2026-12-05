@@ -16,7 +16,7 @@ Tarea #20. API Gateway (HTTP API) llama a `handler.handler()`. La Lambda lee el 
 |---|---|---|
 | `GET /kpis/resumen` | `desde`, `hasta` (AAAA-MM-DD), `zona`, `departamento`, `formato`, `canal` | `ventaNeta`, `facturas`, `ticketPromedio`, `unidadesPorTicket` y los `filtros` aplicados |
 | `GET /kpis/ranking` | Los mismos filtros, más `orden` (`ventaNeta` o `ventaPorM2`) y `limite` (1 a 50, por defecto 10) | `tiendas`: tienda, municipio, `ventaNeta` y `ventaPorM2` |
-| `GET /kpis/mapa` | Los mismos filtros | `municipios`: un punto por municipio con coordenadas, `ventaNeta` y número de tiendas |
+| `GET /kpis/mapa` | Los mismos filtros | `municipios`: un punto por municipio con coordenadas, `ventaNeta` y número de tiendas; `sinUbicacion`: venta y tiendas de los municipios sin coordenadas (por ejemplo Lorica), para que el total cuadre |
 | `GET /kpis/tiendas-abiertas` | `zona`, `departamento`, `formato`, `tienda` (no admite fechas ni canal: es la foto de ahora, hora de Bogotá) | `horaBogota`, `abiertas`, `cerradas` y `tiendas` con horario y estado |
 | `GET /kpis/canales-pagos` | Los mismos filtros, menos `canal` | `canales` (venta neta por canal) y `mediosPago` (valor por medio de pago) |
 | `GET /kpis/dia-hora` | Fechas (se toman los meses que tocan), `zona`, `departamento`, `formato`, `tienda` y `festivos` (`true` o `false`, por defecto `false`) | `dias` (Lun a Dom) y `valores`: 7 × 24 con la venta neta, 0 donde no hubo ventas |

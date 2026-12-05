@@ -57,3 +57,8 @@ output "api_url" {
   description = "URL pública de la API del tablero (p. ej. <url>/kpis/resumen)"
   value       = module.api.url
 }
+
+output "pipeline_arn" {
+  description = "Step Function pipeline_retail (aws stepfunctions start-execution --state-machine-arn <este valor>)"
+  value       = module.orchestration.pipeline_arn
+}

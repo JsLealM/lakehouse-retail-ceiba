@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { parametros } from "@/lib/api";
-import { entero, pesos, pesosCortos, porcentaje, unDecimal } from "@/lib/formato";
+import { entero, pesos, pesosCortos, porcentajeUnDecimal, unDecimal } from "@/lib/formato";
 import { CANALES, DEPARTAMENTOS, FORMATOS, PERIODOS, ZONAS } from "@/lib/opciones";
 import type {
   CanalesPagos,
   DiaHora,
+  FilaMapa,
   Filtros,
   Productos,
   RespuestaMapa,
@@ -25,6 +26,7 @@ import {
   ESCALA,
   Indicador,
   LeyendaEscala,
+  LeyendaMapa,
   Tarjeta,
   colorEscala,
 } from "./graficas";
@@ -45,6 +47,7 @@ const FILTROS_INICIALES: Filtros = {
   periodo: "2026-07",
   zona: "Todas",
   departamento: "Todos",
+  municipio: "Todos",
   formato: "Todos",
   canal: "Todos",
   tienda: "Todas",
@@ -65,16 +68,24 @@ export default function Tablero() {
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_INICIALES);
   const [porM2, setPorM2] = useState(false);
   const [festivos, setFestivos] = useState(false);
+  // Municipio elegido con clic en el mapa: el código DANE va a la API y el nombre se muestra.
+  const [municipio, setMunicipio] = useState<{ codigo: string; nombre: string } | null>(null);
 
   // Las tiendas disponibles salen de la API (sin filtros). Solo hacen falta para el administrador de tienda.
   const listaTiendas = useKpi<RespuestaTiendasAbiertas>("/kpis/tiendas-abiertas", rol === "tienda" ? {} : null);
   const tiendas = listaTiendas.datos?.tiendas ?? [];
   const tiendaActiva = filtros.tienda !== "Todas" ? filtros.tienda : (tiendas[0]?.tienda ?? "Todas");
-  const f: Filtros = rol === "tienda" ? { ...filtros, tienda: tiendaActiva } : filtros;
+  const f: Filtros = {
+    ...filtros,
+    tienda: rol === "tienda" ? tiendaActiva : filtros.tienda,
+    municipio: municipio?.codigo ?? "Todos",
+  };
   // El administrador de tienda no consulta nada hasta saber qué tienda es la suya.
   const listo = rol !== "tienda" || tiendaActiva !== "Todas";
   const pedir = (ruta: Parameters<typeof parametros>[0], extras?: Record<string, string>) =>
     listo ? parametros(ruta, f, extras) : null;
+  // El mapa no se filtra por municipio: así siguen viéndose todos los puntos y se puede cambiar de uno a otro.
+  const pedirMapa = () => (listo ? parametros("/kpis/mapa", { ...f, municipio: "Todos" }) : null);
 
   // Departamentos de la zona elegida (solo para el gerente de zona).
   const mapaZona = useKpi<RespuestaMapa>("/kpis/mapa", rol === "zona" ? { zona: filtros.zona } : null);
@@ -84,7 +95,7 @@ export default function Tablero() {
     "/kpis/ranking",
     pedir("/kpis/ranking", { orden: porM2 ? "ventaPorM2" : "ventaNeta", limite: "10" }),
   );
-  const mapa = useKpi<RespuestaMapa>("/kpis/mapa", pedir("/kpis/mapa"));
+  const mapa = useKpi<RespuestaMapa>("/kpis/mapa", pedirMapa());
   const abiertas = useKpi<RespuestaTiendasAbiertas>("/kpis/tiendas-abiertas", pedir("/kpis/tiendas-abiertas"), 60_000);
   const canalesPagos = useKpi<CanalesPagos>("/kpis/canales-pagos", pedir("/kpis/canales-pagos"));
   const diaHora = useKpi<DiaHora>("/kpis/dia-hora", pedir("/kpis/dia-hora", { festivos: String(festivos) }));
@@ -96,6 +107,7 @@ export default function Tablero() {
 
   function cambiarRol(nuevo: Rol) {
     setRol(nuevo);
+    setMunicipio(null);
     setFiltros({
       ...FILTROS_INICIALES,
       periodo: filtros.periodo,
@@ -103,16 +115,25 @@ export default function Tablero() {
     });
   }
 
-  const cambiar = (campo: keyof Filtros) => (e: React.ChangeEvent<HTMLSelectElement>) =>
+  const cambiar = (campo: keyof Filtros) => (e: React.ChangeEvent<HTMLSelectElement>) => {
+    // Al cambiar de zona o de departamento, el municipio elegido puede quedar fuera: se quita.
+    if (campo === "zona" || campo === "departamento") setMunicipio(null);
     setFiltros((previos) => ({ ...previos, [campo]: e.target.value }));
+  };
+
+  // Clic en un municipio del mapa o de la lista: lo elige; otro clic en el mismo lo quita.
+  const elegirMunicipio = (p: FilaMapa) =>
+    setMunicipio((actual) => (actual?.codigo === p.codMunicipio ? null : { codigo: p.codMunicipio, nombre: p.municipio }));
+  const puedeElegirMunicipio = rol !== "tienda";
 
   const departamentos =
     rol === "zona"
       ? DEPARTAMENTOS.filter((d) => mapaZona.datos?.municipios.some((m) => m.departamento === d.nombre))
       : DEPARTAMENTOS;
 
-  const alcance =
+  const alcanceBase =
     rol === "general" ? "Todo el país" : rol === "zona" ? `Zona ${filtros.zona}` : `Tienda ${tiendaActiva}`;
+  const alcance = municipio ? `${alcanceBase} · Municipio ${municipio.nombre}` : alcanceBase;
 
   const r = resumen.datos;
   const valorResumen = (v: string | null) => (resumen.estado === "error" ? "—" : v ?? "…");
@@ -240,6 +261,21 @@ export default function Tablero() {
         <p className="text-xs text-slate-500">
           El filtro de canal aplica a P1, P2 y P3. Las demás preguntas no se guardan por canal en la base.
         </p>
+        {municipio && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-violet-50 p-3 text-sm text-violet-900">
+            <span>
+              Mostrando solo el municipio <strong>{municipio.nombre}</strong>. Todas las tarjetas están filtradas,
+              menos el mapa, que sigue mostrando todos los municipios.
+            </span>
+            <button
+              type="button"
+              onClick={() => setMunicipio(null)}
+              className="min-h-9 rounded-lg border border-violet-300 bg-white px-3 font-medium hover:bg-violet-100"
+            >
+              Quitar filtro ✕
+            </button>
+          </div>
+        )}
       </section>
 
       {/* P1 · GET /kpis/resumen */}
@@ -333,18 +369,29 @@ export default function Tablero() {
           >
             {(d) => (
               <>
-                <Mapa puntos={d.municipios} />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <LeyendaEscala />
-                  <span className="text-xs text-slate-500">Tamaño del punto = venta neta</span>
-                </div>
-                <ul className="grid grid-cols-1 gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
+                <Mapa
+                  puntos={d.municipios}
+                  seleccionado={municipio?.codigo ?? null}
+                  onSeleccionar={puedeElegirMunicipio ? elegirMunicipio : undefined}
+                />
+                <LeyendaMapa conClic={puedeElegirMunicipio} />
+                <ul className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
                   {d.municipios.slice(0, 6).map((m) => (
-                    <li key={m.municipio} className="flex justify-between gap-2">
-                      <span className="truncate text-slate-700">
-                        {m.municipio} <span className="text-xs text-slate-500">{m.departamento}</span>
-                      </span>
-                      <span className="tabular-nums text-slate-700">{pesosCortos(m.ventaNeta)}</span>
+                    <li key={m.codMunicipio}>
+                      <button
+                        type="button"
+                        disabled={!puedeElegirMunicipio}
+                        aria-pressed={municipio?.codigo === m.codMunicipio}
+                        onClick={() => elegirMunicipio(m)}
+                        className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 text-left enabled:hover:bg-violet-50 ${
+                          municipio?.codigo === m.codMunicipio ? "bg-violet-100 font-semibold" : ""
+                        }`}
+                      >
+                        <span className="truncate text-slate-700">
+                          {m.municipio} <span className="text-xs text-slate-500">{m.departamento}</span>
+                        </span>
+                        <span className="tabular-nums text-slate-700">{pesosCortos(m.ventaNeta)}</span>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -462,7 +509,7 @@ export default function Tablero() {
                             <span className="font-semibold text-slate-500">Sin meta</span>
                           ) : (
                             <span className={`font-semibold ${estilo.texto}`}>
-                              {porcentaje(pct)} · {estilo.etiqueta}
+                              {porcentajeUnDecimal(pct)} · {estilo.etiqueta}
                             </span>
                           )}
                         </div>
@@ -502,7 +549,7 @@ export default function Tablero() {
                 />
                 <div className="flex justify-between rounded-lg bg-slate-50 p-3 text-sm">
                   <span className="text-slate-700">Peso de la marca propia</span>
-                  <strong>{d.pesoMarcaPropia === null ? "—" : porcentaje(d.pesoMarcaPropia)}</strong>
+                  <strong>{d.pesoMarcaPropia === null ? "—" : porcentajeUnDecimal(d.pesoMarcaPropia)}</strong>
                 </div>
               </>
             )}

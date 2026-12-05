@@ -173,11 +173,38 @@ CREATE TABLE dw.agg_pagos_dia (
     PRIMARY KEY (fecha_sk, tienda_sk, medio_pago_sk)
 );
 
--- -----------------------------------------------------------------------------
--- PENDIENTE (P8 · /kpis/productos): falta acordar con Jhayder la tabla de
--- productos. Propuesta: agregado mensual por tienda y categoría, más uno por
--- zona y marca, para no pasar del límite de Neon. Se agrega cuando se decida.
--- -----------------------------------------------------------------------------
+-- agg_ventas_categoria_mes. Grano: mes × tienda × categoría × marca propia.
+-- Alimenta /kpis/productos (top de categorías). Solo facturas emitidas y sin canal:
+-- el canal no se guarda aquí, por eso /kpis/productos rechaza el filtro canal con 400.
+-- Sin llave primaria: cod_categoria puede venir vacío en gold y eso no debe frenar la carga.
+CREATE TABLE IF NOT EXISTS dw.agg_ventas_categoria_mes (
+    anio             smallint        NOT NULL,
+    mes              smallint        NOT NULL CHECK (mes BETWEEN 1 AND 12),
+    tienda_sk        integer         NOT NULL REFERENCES dw.dim_tienda (tienda_sk),
+    cod_categoria    text,
+    categoria        text,
+    es_marca_propia  boolean,
+    num_lineas       integer         NOT NULL CHECK (num_lineas >= 0),
+    unidades         numeric(14, 3)  NOT NULL CHECK (unidades >= 0),
+    venta_neta       numeric(16, 2)  NOT NULL
+);
+
+-- agg_ventas_marca_mes. Grano: mes × tienda × marca.
+-- Alimenta /kpis/productos (top de marcas y peso de la marca propia). Mismas reglas de arriba.
+CREATE TABLE IF NOT EXISTS dw.agg_ventas_marca_mes (
+    anio             smallint        NOT NULL,
+    mes              smallint        NOT NULL CHECK (mes BETWEEN 1 AND 12),
+    tienda_sk        integer         NOT NULL REFERENCES dw.dim_tienda (tienda_sk),
+    cod_marca        text,
+    marca            text,
+    es_marca_propia  boolean,
+    num_lineas       integer         NOT NULL CHECK (num_lineas >= 0),
+    unidades         numeric(14, 3)  NOT NULL CHECK (unidades >= 0),
+    venta_neta       numeric(16, 2)  NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agg_ventas_categoria_mes_tienda ON dw.agg_ventas_categoria_mes (tienda_sk, anio, mes);
+CREATE INDEX IF NOT EXISTS idx_agg_ventas_marca_mes_tienda     ON dw.agg_ventas_marca_mes (tienda_sk, anio, mes);
 
 -- Índices para los filtros del tablero (las PK ya cubren el filtro por fecha).
 CREATE INDEX idx_agg_ventas_dia_tienda ON dw.agg_ventas_dia (tienda_sk, fecha_sk);

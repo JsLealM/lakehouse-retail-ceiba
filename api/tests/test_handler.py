@@ -264,8 +264,8 @@ from datetime import date  # noqa: E402
 @pytest.fixture
 def conexion_mapa(monkeypatch):
     filas = [
-        ("Bogotá", "Bogotá D.C.", "Andina", Decimal("4.711000"), Decimal("-74.072000"), Decimal("6200000.00"), 1),
-        ("Medellín", "Antioquia", "Andina", Decimal("6.244"), Decimal("-75.581"), Decimal("3800000.00"), 2),
+        ("11001", "Bogotá", "Bogotá D.C.", "Andina", Decimal("4.711000"), Decimal("-74.072000"), Decimal("6200000.00"), 1),
+        ("05001", "Medellín", "Antioquia", "Andina", Decimal("6.244"), Decimal("-75.581"), Decimal("3800000.00"), 2),
     ]
     con = ConexionFalsa(None, filas)
     monkeypatch.setattr(handler, "_conexion", con)
@@ -278,7 +278,7 @@ def test_mapa_devuelve_un_punto_por_municipio(conexion_mapa):
     municipios = cuerpo(r)["municipios"]
     assert [m["municipio"] for m in municipios] == ["Bogotá", "Medellín"]
     assert municipios[0] == {
-        "municipio": "Bogotá", "departamento": "Bogotá D.C.", "zona": "Andina",
+        "codMunicipio": "11001", "municipio": "Bogotá", "departamento": "Bogotá D.C.", "zona": "Andina",
         "lat": 4.711, "lng": -74.072, "ventaNeta": 6200000.0, "tiendas": 1,
     }
     assert municipios[1]["tiendas"] == 2
@@ -295,9 +295,9 @@ def test_mapa_filtra_con_parametros_y_no_concatena(conexion_mapa):
 def test_mapa_separa_las_ventas_de_municipios_sin_coordenadas(monkeypatch):
     # Caso Lorica: la tienda no tiene coordenadas, pero su venta no se pierde.
     filas = [
-        ("Bogotá", "Bogotá D.C.", "Andina", Decimal("4.711"), Decimal("-74.072"), Decimal("6200000.00"), 1),
-        ("Lorica", "Córdoba", "Caribe", None, None, Decimal("90007281.55"), 1),
-        ("Otro", "Córdoba", "Caribe", None, None, Decimal("10.45"), 2),
+        ("11001", "Bogotá", "Bogotá D.C.", "Andina", Decimal("4.711"), Decimal("-74.072"), Decimal("6200000.00"), 1),
+        ("23417", "Lorica", "Córdoba", "Caribe", None, None, Decimal("90007281.55"), 1),
+        ("23001", "Otro", "Córdoba", "Caribe", None, None, Decimal("10.45"), 2),
     ]
     monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, filas))
     c = cuerpo(handler.handler(evento("/kpis/mapa"), None))
@@ -551,3 +551,93 @@ def test_productos_rechaza_parametros_invalidos(monkeypatch, params):
     con = conexion_secuencia(monkeypatch, [], [], (0, 0))
     assert handler.handler(evento("/kpis/productos", params=params), None)["statusCode"] == 400
     assert con.cursor_falso.ejecutado == []
+
+
+# --- Filtro municipio (código DANE de 5 dígitos) --------------------------------------------------
+# Lo usa el tablero al hacer clic en un punto del mapa. Va en lista_condiciones, así que vale igual
+# en todos los endpoints que usan los filtros de tienda.
+
+LORICA = "23417"  # Lorica, Córdoba: la tienda no tiene coordenadas pero sí ventas (caso real)
+
+
+def _conexion_de(monkeypatch, ruta):
+    """Conexión falsa con la forma de resultados que necesita cada ruta."""
+    if ruta == "/kpis/resumen":
+        monkeypatch.setattr(handler, "_conexion", ConexionFalsa((Decimal("0"), 0, Decimal("0"))))
+        return handler._conexion
+    if ruta in ("/kpis/ranking", "/kpis/mapa", "/kpis/tiendas-abiertas"):
+        monkeypatch.setattr(handler, "_conexion", ConexionFalsa(None, []))
+        return handler._conexion
+    resultados = {
+        "/kpis/canales-pagos": ([], []),
+        "/kpis/dia-hora": ([],),
+        "/kpis/metas": ([],),
+        "/kpis/productos": ([], [], (Decimal("0"), Decimal("0"))),
+    }[ruta]
+    return conexion_secuencia(monkeypatch, *resultados)
+
+
+RUTAS_CON_MUNICIPIO = [
+    "/kpis/resumen", "/kpis/ranking", "/kpis/mapa", "/kpis/tiendas-abiertas",
+    "/kpis/canales-pagos", "/kpis/dia-hora", "/kpis/metas", "/kpis/productos",
+]
+
+
+@pytest.mark.parametrize("ruta", RUTAS_CON_MUNICIPIO)
+def test_municipio_filtra_por_codigo_dane_en_cada_endpoint(monkeypatch, ruta):
+    con = _conexion_de(monkeypatch, ruta)
+    r = handler.handler(evento(ruta, params={"municipio": LORICA}), None)
+    assert r["statusCode"] == 200
+    assert cuerpo(r)["filtros"]["municipio"] == LORICA
+    assert con.cursor_falso.ejecutado, "debe haber consultado la base"
+    for sql, params in con.cursor_falso.ejecutado:
+        # Parametrizado: la condición lleva %s y el código viaja aparte, nunca dentro del SQL.
+        assert "t.cod_municipio_dane = %s" in sql
+        assert LORICA not in sql
+        assert LORICA in params
+
+
+@pytest.mark.parametrize("ruta", RUTAS_CON_MUNICIPIO)
+@pytest.mark.parametrize(
+    "valor",
+    ["Lorica", "Bogotá, D.C.", "2341", "234170", "2341a", "23417' OR '1'='1", "23417;DROP TABLE x", "  "],
+)
+def test_municipio_invalido_devuelve_400_y_no_consulta(monkeypatch, ruta, valor):
+    con = _conexion_de(monkeypatch, ruta)
+    r = handler.handler(evento(ruta, params={"municipio": valor}), None)
+    assert r["statusCode"] == 400
+    assert "DANE" in cuerpo(r)["error"]
+    assert con.cursor_falso.ejecutado == []
+
+
+def test_municipio_vacio_es_sin_filtro(conexion):
+    r = handler.handler(evento(params={"municipio": ""}), None)
+    assert r["statusCode"] == 200
+    assert conexion.cursor_falso.ejecutado[-1][1] == []
+
+
+def test_municipio_con_cero_inicial_se_conserva_como_texto(conexion):
+    handler.handler(evento(params={"municipio": "05001"}), None)
+    sql, params = conexion.cursor_falso.ejecutado[-1]
+    assert params == ["05001"]  # no se convierte en número: perdería el cero
+
+
+def test_municipio_se_combina_con_los_otros_filtros_en_orden(conexion):
+    handler.handler(
+        evento(params={"desde": "2026-07-01", "zona": "Caribe", "municipio": LORICA, "formato": "SUPER"}),
+        None,
+    )
+    sql, params = conexion.cursor_falso.ejecutado[-1]
+    assert params == [date(2026, 7, 1), "Caribe", "Caribe", LORICA, "SUPER"]
+
+
+def test_mapa_con_municipio_lorica_devuelve_sus_ventas_sin_ubicacion(monkeypatch):
+    # Caso real: filtrar el mapa por Lorica devuelve solo su venta, en "sin ubicación".
+    filas = [(LORICA, "Lorica", "Córdoba", "Caribe", None, None, Decimal("90007281.55"), 1)]
+    con = ConexionFalsa(None, filas)
+    monkeypatch.setattr(handler, "_conexion", con)
+    r = handler.handler(evento("/kpis/mapa", params={"municipio": LORICA}), None)
+    c = cuerpo(r)
+    assert c["municipios"] == []
+    assert c["sinUbicacion"] == {"ventaNeta": 90007281.55, "tiendas": 1}
+    assert con.cursor_falso.ejecutado[-1][1] == [LORICA]

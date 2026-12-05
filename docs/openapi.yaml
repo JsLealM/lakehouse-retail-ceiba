@@ -1,0 +1,476 @@
+openapi: 3.0.3
+info:
+  title: API del tablero de ventas Ceiba
+  version: 1.0.0
+  description: |
+    API de solo lectura que alimenta el tablero (Lambda `ceiba-api-kpis` detrás de API Gateway).
+    Consulta el esquema `dw` de Neon con el usuario `api_lectura`. Cada ruta responde una de las
+    8 preguntas de negocio (P1 a P8, ver `docs/diseno/preguntas_negocio.md`).
+
+    Los filtros son opcionales y se combinan con AND. Cada ruta rechaza con 400 los parámetros que
+    no usa en vez de ignorarlos en silencio. Los valores van siempre como parámetros de la consulta
+    SQL, nunca dentro del texto del SQL.
+servers:
+  - url: https://pgbulkwknl.execute-api.us-east-2.amazonaws.com
+    description: Producción (us-east-2)
+tags:
+  - name: kpis
+    description: Indicadores del tablero
+
+paths:
+  /kpis/resumen:
+    get:
+      tags: [kpis]
+      operationId: kpisResumen
+      summary: P1 · Venta neta, facturas, ticket promedio y unidades por ticket
+      parameters:
+        - $ref: "#/components/parameters/desde"
+        - $ref: "#/components/parameters/hasta"
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/canal"
+        - $ref: "#/components/parameters/tienda"
+      responses:
+        "200":
+          description: Indicadores del periodo. Sin facturas, `ticketPromedio` y `unidadesPorTicket` salen en `null`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resumen" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+  /kpis/ranking:
+    get:
+      tags: [kpis]
+      operationId: kpisRanking
+      summary: P2 · Ranking de tiendas por venta neta o por venta por m²
+      parameters:
+        - $ref: "#/components/parameters/desde"
+        - $ref: "#/components/parameters/hasta"
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/canal"
+        - $ref: "#/components/parameters/tienda"
+        - name: orden
+          in: query
+          description: Criterio del ranking.
+          schema: { type: string, enum: [ventaNeta, ventaPorM2], default: ventaNeta }
+        - $ref: "#/components/parameters/limite"
+      responses:
+        "200":
+          description: Tiendas ordenadas de mayor a menor.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ranking" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+  /kpis/mapa:
+    get:
+      tags: [kpis]
+      operationId: kpisMapa
+      summary: P3 · Ventas por municipio para el mapa de calor
+      description: |
+        Un punto por municipio con coordenadas. Los municipios sin coordenadas (por ejemplo Lorica)
+        no se pueden dibujar, pero su venta se devuelve aparte en `sinUbicacion` para que el total
+        cuadre con el resumen. Cada punto trae su `codMunicipio`, que el tablero manda de vuelta
+        en el filtro `municipio` al hacer clic.
+      parameters:
+        - $ref: "#/components/parameters/desde"
+        - $ref: "#/components/parameters/hasta"
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/canal"
+        - $ref: "#/components/parameters/tienda"
+      responses:
+        "200":
+          description: Municipios con coordenadas y ventas sin ubicación.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mapa" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+  /kpis/tiendas-abiertas:
+    get:
+      tags: [kpis]
+      operationId: kpisTiendasAbiertas
+      summary: P4 · Tiendas abiertas ahora (hora de Bogotá)
+      description: |
+        Es una foto del momento actual, por eso no admite `desde`, `hasta` ni `canal`.
+        Una tienda sin horas y que no es 24 h está cerrada ese día. Un horario que cruza la
+        medianoche abre hasta el cierre del día siguiente.
+      parameters:
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/tienda"
+      responses:
+        "200":
+          description: Estado de cada tienda.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TiendasAbiertas" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+  /kpis/canales-pagos:
+    get:
+      tags: [kpis]
+      operationId: kpisCanalesPagos
+      summary: P5 · Venta neta por canal y valor pagado por medio de pago
+      description: |
+        Muestra todos los canales, por eso no admite el filtro `canal`. La venta neta no incluye IVA
+        y los pagos sí, así que el total de los medios de pago es mayor que el de los canales.
+      parameters:
+        - $ref: "#/components/parameters/desde"
+        - $ref: "#/components/parameters/hasta"
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/tienda"
+      responses:
+        "200":
+          description: Canales y medios de pago, de mayor a menor.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CanalesPagos" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+  /kpis/dia-hora:
+    get:
+      tags: [kpis]
+      operationId: kpisDiaHora
+      summary: P6 · Ventas por día de la semana y hora
+      description: |
+        Se guarda por año y mes (no por fecha), así que se toman los meses que toca el rango.
+        No admite `canal`: las horas no se guardan por canal.
+      parameters:
+        - $ref: "#/components/parameters/desde"
+        - $ref: "#/components/parameters/hasta"
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/tienda"
+        - name: festivos
+          in: query
+          description: "`true` para días festivos, `false` para días normales."
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Cuadrícula completa de 7 días × 24 horas (0 donde no hubo ventas).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiaHora" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+  /kpis/metas:
+    get:
+      tags: [kpis]
+      operationId: kpisMetas
+      summary: P7 · Venta real contra la meta mensual
+      description: |
+        La meta es mensual completa: si el rango no cubre el mes entero, la comparación es parcial.
+        No admite `canal`: las metas no se guardan por canal.
+      parameters:
+        - $ref: "#/components/parameters/desde"
+        - $ref: "#/components/parameters/hasta"
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/tienda"
+        - name: agrupar
+          in: query
+          description: Agrupa por zona o por tienda.
+          schema: { type: string, enum: [zona, tienda], default: zona }
+      responses:
+        "200":
+          description: Una fila por zona o por tienda.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Metas" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+  /kpis/productos:
+    get:
+      tags: [kpis]
+      operationId: kpisProductos
+      summary: P8 · Top de categorías y marcas, y peso de la marca propia
+      description: |
+        Se guarda por año y mes (no por fecha), así que se toman los meses que toca el rango.
+        Solo cuenta facturas emitidas. No admite `canal`: los productos no se guardan por canal.
+      parameters:
+        - $ref: "#/components/parameters/desde"
+        - $ref: "#/components/parameters/hasta"
+        - $ref: "#/components/parameters/zona"
+        - $ref: "#/components/parameters/departamento"
+        - $ref: "#/components/parameters/municipio"
+        - $ref: "#/components/parameters/formato"
+        - $ref: "#/components/parameters/tienda"
+        - $ref: "#/components/parameters/limite"
+      responses:
+        "200":
+          description: Top de categorías y de marcas, y peso de la marca propia (`null` si no hay ventas).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Productos" }
+        "400": { $ref: "#/components/responses/ParametroInvalido" }
+        "500": { $ref: "#/components/responses/ErrorInterno" }
+
+components:
+  parameters:
+    desde:
+      name: desde
+      in: query
+      description: Primer día del rango (AAAA-MM-DD).
+      schema: { type: string, format: date, example: "2026-07-01" }
+    hasta:
+      name: hasta
+      in: query
+      description: Último día del rango (AAAA-MM-DD). No puede ser anterior a `desde`.
+      schema: { type: string, format: date, example: "2026-07-31" }
+    zona:
+      name: zona
+      in: query
+      description: Nombre o código de la zona. Solo letras, números, espacios, guiones y puntos (máximo 60).
+      schema: { type: string, maxLength: 60, example: Caribe }
+    departamento:
+      name: departamento
+      in: query
+      description: |
+        Nombre o código DANE del departamento. Los nombres con coma (como "Bogotá, D.C.") se rechazan;
+        para esos se manda el código (`11`).
+      schema: { type: string, maxLength: 60, example: Antioquia }
+    municipio:
+      name: municipio
+      in: query
+      description: |
+        Código DANE del municipio, de 5 dígitos y con cero inicial (`05001` Medellín, `11001` Bogotá,
+        `23417` Lorica). Nunca el nombre. Cualquier otro valor responde 400.
+      schema: { type: string, pattern: "^[0-9]{5}$", example: "23417" }
+    formato:
+      name: formato
+      in: query
+      description: Formato de la tienda.
+      schema: { type: string, enum: [EXPRESS, SUPER, HIPER] }
+    canal:
+      name: canal
+      in: query
+      description: |
+        Código o nombre del canal. Los nombres con paréntesis (como "Comercio electrónico (web)")
+        se rechazan; se manda el código.
+      schema: { type: string, enum: [TIE, ECO, APP, DOM] }
+    tienda:
+      name: tienda
+      in: query
+      description: Código de la tienda.
+      schema: { type: string, maxLength: 60, example: BOG001 }
+    limite:
+      name: limite
+      in: query
+      description: Cuántas filas devolver.
+      schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+
+  responses:
+    ParametroInvalido:
+      description: |
+        Parámetro inválido: fecha mal escrita, `desde` posterior a `hasta`, parámetro desconocido o
+        que esa ruta no usa, caracteres no permitidos, `municipio` que no es un código de 5 dígitos.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: "'municipio' debe ser el código DANE de 5 dígitos, por ejemplo 05001" }
+    ErrorInterno:
+      description: |
+        Error de base de datos o interno. El mensaje no trae detalles. Si Neon cortó la conexión,
+        la Lambda reconecta y reintenta una vez antes de responder 500.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: "No se pudo consultar la base de datos" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    Filtros:
+      type: object
+      description: Los filtros que se aplicaron, tal como los validó la API.
+      additionalProperties: true
+
+    Resumen:
+      type: object
+      required: [filtros, ventaNeta, facturas, ticketPromedio, unidadesPorTicket]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        ventaNeta: { type: number, description: "Venta neta en COP, sin IVA." }
+        facturas: { type: integer }
+        ticketPromedio: { type: number, nullable: true, description: "Venta neta ÷ facturas." }
+        unidadesPorTicket: { type: number, nullable: true }
+
+    Ranking:
+      type: object
+      required: [filtros, orden, tiendas]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        orden: { type: string, enum: [ventaNeta, ventaPorM2] }
+        tiendas:
+          type: array
+          items:
+            type: object
+            required: [tienda, municipio, ventaNeta, ventaPorM2]
+            properties:
+              tienda: { type: string, example: BOG001 }
+              municipio: { type: string }
+              ventaNeta: { type: number }
+              ventaPorM2:
+                type: number
+                nullable: true
+                description: "`null` si la tienda no tiene área de venta."
+
+    Mapa:
+      type: object
+      required: [filtros, municipios, sinUbicacion]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        municipios:
+          type: array
+          items:
+            type: object
+            required: [codMunicipio, municipio, departamento, zona, lat, lng, ventaNeta, tiendas]
+            properties:
+              codMunicipio: { type: string, pattern: "^[0-9]{5}$", example: "11001" }
+              municipio: { type: string }
+              departamento: { type: string }
+              zona: { type: string }
+              lat: { type: number }
+              lng: { type: number }
+              ventaNeta: { type: number }
+              tiendas: { type: integer }
+        sinUbicacion:
+          type: object
+          description: Venta y tiendas de los municipios sin coordenadas.
+          required: [ventaNeta, tiendas]
+          properties:
+            ventaNeta: { type: number }
+            tiendas: { type: integer }
+
+    TiendasAbiertas:
+      type: object
+      required: [filtros, horaBogota, abiertas, cerradas, tiendas]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        horaBogota: { type: string, example: "23:06" }
+        abiertas: { type: integer }
+        cerradas: { type: integer }
+        tiendas:
+          type: array
+          items:
+            type: object
+            required: [tienda, municipio, horario, abierta]
+            properties:
+              tienda: { type: string }
+              municipio: { type: string }
+              horario: { type: string, example: "07:00 – 21:00" }
+              abierta: { type: boolean }
+
+    CanalesPagos:
+      type: object
+      required: [filtros, canales, mediosPago]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        canales:
+          type: array
+          items:
+            type: object
+            required: [canal, ventaNeta]
+            properties:
+              canal: { type: string }
+              ventaNeta: { type: number, description: "Sin IVA." }
+        mediosPago:
+          type: array
+          items:
+            type: object
+            required: [medio, valor]
+            properties:
+              medio: { type: string }
+              valor: { type: number, description: "Valor pagado, incluye IVA." }
+
+    DiaHora:
+      type: object
+      required: [filtros, festivos, dias, valores]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        festivos: { type: boolean }
+        dias:
+          type: array
+          items: { type: string }
+          example: [Lun, Mar, Mié, Jue, Vie, Sáb, Dom]
+        valores:
+          type: array
+          description: "Venta neta por [día][hora de 0 a 23]. 7 filas de 24 valores."
+          items:
+            type: array
+            items: { type: number }
+
+    Metas:
+      type: object
+      required: [filtros, agrupar, metas]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        agrupar: { type: string, enum: [zona, tienda] }
+        metas:
+          type: array
+          items:
+            type: object
+            required: [nombre, real, meta, cumplimiento]
+            properties:
+              nombre: { type: string, description: "Nombre de la zona o código de la tienda." }
+              real: { type: number }
+              meta: { type: number }
+              cumplimiento:
+                type: number
+                nullable: true
+                description: "real ÷ meta. `null` si no hay meta."
+
+    Productos:
+      type: object
+      required: [filtros, categorias, marcas, pesoMarcaPropia]
+      properties:
+        filtros: { $ref: "#/components/schemas/Filtros" }
+        categorias:
+          type: array
+          items:
+            type: object
+            required: [nombre, ventaNeta]
+            properties:
+              nombre: { type: string }
+              ventaNeta: { type: number }
+        marcas:
+          type: array
+          items:
+            type: object
+            required: [nombre, ventaNeta]
+            properties:
+              nombre: { type: string }
+              ventaNeta: { type: number }
+        pesoMarcaPropia:
+          type: number
+          nullable: true
+          description: "Venta de marca propia ÷ venta total, de 0 a 1. `null` si no hay ventas."

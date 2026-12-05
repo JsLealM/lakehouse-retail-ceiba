@@ -17,6 +17,9 @@ Endpoints:
     GET /kpis/dia-hora           cuadrícula día de la semana × hora (días normales o festivos)
     GET /kpis/metas              venta real contra meta mensual, por zona o por tienda
     GET /kpis/productos          top de categorías y de marcas, y peso de la marca propia
+
+Filtros (todos opcionales): desde, hasta, zona, departamento, municipio (código DANE de 5 dígitos),
+formato, canal y tienda. Cada ruta rechaza con 400 los que no usa (ver PARAMETROS_NO_APLICAN).
 """
 
 import json
@@ -43,6 +46,9 @@ _conexion = None
 # Aun así, nunca se pegan al SQL: van siempre como parámetros.
 PATRON_TEXTO = re.compile(r"^[\w .\-]{1,60}$")
 FILTROS_TEXTO = ("zona", "departamento", "formato", "canal", "tienda")
+# El municipio se filtra solo por su código DANE de 5 dígitos (con cero inicial: '05001'), no por
+# nombre: hay nombres con coma, como "Bogotá, D.C.", que el patrón de texto rechaza.
+PATRON_MUNICIPIO = re.compile(r"^[0-9]{5}$")
 
 # Parámetros que solo acepta una ruta (el resto de rutas los rechaza con 400).
 PARAMETROS_EXTRA = {
@@ -177,6 +183,13 @@ def leer_filtros(parametros, extras=(), no_aplican=()):
                 raise ErrorDeParametros(f"'{nombre}' tiene caracteres no permitidos o es muy largo")
             filtros[nombre] = valor
 
+    municipio = parametros.get("municipio")
+    if municipio:
+        municipio = municipio.strip()
+        if not PATRON_MUNICIPIO.match(municipio):
+            raise ErrorDeParametros("'municipio' debe ser el código DANE de 5 dígitos, por ejemplo 05001")
+        filtros["municipio"] = municipio
+
     if "orden" in extras and parametros.get("orden"):
         if parametros["orden"] not in ORDEN_RANKING:
             raise ErrorDeParametros("'orden' debe ser ventaNeta o ventaPorM2")
@@ -201,7 +214,7 @@ def leer_filtros(parametros, extras=(), no_aplican=()):
             raise ErrorDeParametros(f"'limite' debe estar entre 1 y {LIMITE_MAXIMO}")
         filtros["limite"] = limite
 
-    permitidos = {"desde", "hasta", *FILTROS_TEXTO, *extras} - set(no_aplican)
+    permitidos = {"desde", "hasta", "municipio", *FILTROS_TEXTO, *extras} - set(no_aplican)
     desconocidos = set(parametros) - permitidos
     if desconocidos:
         raise ErrorDeParametros(f"Parámetros no reconocidos: {', '.join(sorted(desconocidos))}")
@@ -224,6 +237,9 @@ def lista_condiciones(filtros):
     if "departamento" in filtros:
         condiciones.append("(t.cod_departamento = %s OR t.departamento = %s)")
         params += [filtros["departamento"]] * 2
+    if "municipio" in filtros:
+        condiciones.append("t.cod_municipio_dane = %s")
+        params.append(filtros["municipio"])
     if "formato" in filtros:
         condiciones.append("t.formato = %s")
         params.append(filtros["formato"])
@@ -342,7 +358,8 @@ SQL_MAPA = """
         {where}
         GROUP BY t.tienda_sk
     )
-    SELECT t.municipio,
+    SELECT t.cod_municipio_dane,
+           t.municipio,
            t.departamento,
            MIN(t.nombre_zona)  AS zona,
            AVG(t.latitud)      AS lat,
@@ -364,13 +381,14 @@ def kpis_mapa(filtros):
     # como "ventas sin ubicación" para que el total del mapa cuadre con el resumen.
     municipios = []
     sin_ubicacion = {"ventaNeta": 0.0, "tiendas": 0}
-    for municipio, departamento, zona, lat, lng, venta_neta, tiendas in filas:
+    for cod_municipio, municipio, departamento, zona, lat, lng, venta_neta, tiendas in filas:
         if lat is None or lng is None:
             sin_ubicacion["ventaNeta"] = round(sin_ubicacion["ventaNeta"] + float(venta_neta), 2)
             sin_ubicacion["tiendas"] += int(tiendas)
             continue
         municipios.append(
             {
+                "codMunicipio": cod_municipio,
                 "municipio": municipio,
                 "departamento": departamento,
                 "zona": zona,

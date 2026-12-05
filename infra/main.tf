@@ -71,3 +71,12 @@ module "api" {
   secret_dw     = "${var.proyecto}/neon-dw"
   origenes_cors = var.origenes_cors
 }
+
+# #43 y #44: Step Function pipeline_retail (con reintentos, errores y alertas) y la tabla de control de lotes.
+module "orchestration" {
+  source = "./modules/orchestration"
+
+  proyecto        = var.proyecto
+  role_arn        = module.security.sfn_role_arn
+  sns_alertas_arn = module.observability.sns_alertas_arn
+}

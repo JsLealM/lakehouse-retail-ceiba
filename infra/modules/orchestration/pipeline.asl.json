@@ -1,0 +1,817 @@
+{
+  "Comment": "pipeline_retail: lote (full o incremental) de las fuentes a landing, bronze, silver, gold y Neon dw",
+  "TimeoutSeconds": 10800,
+  "StartAt": "ValidarEntrada",
+  "States": {
+    "ValidarEntrada": {
+      "Type": "Choice",
+      "Comment": "El input debe traer modo y lote con una combinación válida",
+      "Choices": [
+        {
+          "Or": [
+            {
+              "And": [
+                {
+                  "Variable": "$.modo",
+                  "IsPresent": true
+                },
+                {
+                  "Variable": "$.lote",
+                  "IsPresent": true
+                },
+                {
+                  "Variable": "$.modo",
+                  "StringEquals": "full"
+                },
+                {
+                  "Variable": "$.lote",
+                  "StringEquals": "full"
+                }
+              ]
+            },
+            {
+              "And": [
+                {
+                  "Variable": "$.modo",
+                  "IsPresent": true
+                },
+                {
+                  "Variable": "$.lote",
+                  "IsPresent": true
+                },
+                {
+                  "Variable": "$.modo",
+                  "StringEquals": "incremental"
+                },
+                {
+                  "Variable": "$.lote",
+                  "StringMatches": "lote_*"
+                }
+              ]
+            }
+          ],
+          "Next": "LeerControl"
+        }
+      ],
+      "Default": "EntradaInvalida"
+    },
+    "EntradaInvalida": {
+      "Type": "Fail",
+      "Error": "EntradaInvalida",
+      "Cause": "El input debe ser {\"modo\":\"full\",\"lote\":\"full\"} o {\"modo\":\"incremental\",\"lote\":\"lote_01\"}"
+    },
+    "LeerControl": {
+      "Type": "Task",
+      "Comment": "Consulta en DynamoDB si el lote ya se procesó",
+      "Resource": "arn:aws:states:::dynamodb:getItem",
+      "Parameters": {
+        "TableName": "${tabla_control}",
+        "Key": {
+          "lote": {
+            "S.$": "$.lote"
+          }
+        }
+      },
+      "ResultPath": "$.control",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaLeerControl"
+        }
+      ],
+      "Next": "ValidarProcesado"
+    },
+    "ValidarProcesado": {
+      "Type": "Choice",
+      "Comment": "Si el lote ya está COMPLETADO no se reprocesa",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.control.Item",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.control.Item.estado.S",
+              "StringEquals": "COMPLETADO"
+            }
+          ],
+          "Next": "SinNuevos"
+        }
+      ],
+      "Default": "CargarEnParalelo"
+    },
+    "SinNuevos": {
+      "Type": "Succeed",
+      "Comment": "Lote ya procesado: termina en éxito sin reprocesar nada"
+    },
+    "CargarEnParalelo": {
+      "Type": "Parallel",
+      "Comment": "Dos ramas a la vez: archivos de Drive y, solo en modo full, la extracción desde Neon",
+      "Branches": [
+        {
+          "StartAt": "ElegirIngesta",
+          "States": {
+            "ElegirIngesta": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.modo",
+                  "StringEquals": "full",
+                  "Next": "IngestarCatalogos"
+                }
+              ],
+              "Default": "IngestarLote"
+            },
+            "IngestarCatalogos": {
+              "Type": "Task",
+              "Comment": "Modo full: trae los catálogos de Excel del Drive a landing",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${proyecto}-ingest-drive",
+                "Payload": {
+                  "lote": "catalogos"
+                }
+              },
+              "TimeoutSeconds": 330,
+              "ResultSelector": {
+                "ya_cargado.$": "$.Payload.ya_cargado"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "ValueError"
+                  ],
+                  "MaxAttempts": 0
+                },
+                {
+                  "ErrorEquals": [
+                    "States.ALL"
+                  ],
+                  "IntervalSeconds": 30,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2
+                }
+              ],
+              "Next": "ConvertirXlsx"
+            },
+            "ConvertirXlsx": {
+              "Type": "Task",
+              "Comment": "Convierte los catálogos de Excel a CSV",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${proyecto}-xlsx-to-csv",
+                "Payload": {}
+              },
+              "TimeoutSeconds": 330,
+              "ResultSelector": {
+                "convertidos.$": "States.ArrayLength($.Payload.convertidos)"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "ValueError"
+                  ],
+                  "MaxAttempts": 0
+                },
+                {
+                  "ErrorEquals": [
+                    "States.ALL"
+                  ],
+                  "IntervalSeconds": 30,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2
+                }
+              ],
+              "End": true
+            },
+            "IngestarLote": {
+              "Type": "Task",
+              "Comment": "Modo incremental: trae el lote del Drive (acepta drive_id y carpeta en el input para el lote 3)",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${proyecto}-ingest-drive",
+                "Payload.$": "$"
+              },
+              "TimeoutSeconds": 330,
+              "ResultSelector": {
+                "ya_cargado.$": "$.Payload.ya_cargado"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "ValueError"
+                  ],
+                  "MaxAttempts": 0
+                },
+                {
+                  "ErrorEquals": [
+                    "States.ALL"
+                  ],
+                  "IntervalSeconds": 30,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "ElegirExtraccion",
+          "States": {
+            "ElegirExtraccion": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.modo",
+                  "StringEquals": "full",
+                  "Next": "ExtraerNeon"
+                }
+              ],
+              "Default": "OmitirExtraccion"
+            },
+            "ExtraerNeon": {
+              "Type": "Task",
+              "Comment": "Solo modo full: copia las 14 tablas de Neon a landing",
+              "Resource": "arn:aws:states:::glue:startJobRun.sync",
+              "Parameters": {
+                "JobName": "job_extract_neon"
+              },
+              "TimeoutSeconds": 1500,
+              "ResultSelector": {
+                "JobRunId.$": "$.Id",
+                "Estado.$": "$.JobRunState"
+              },
+              "ResultPath": "$.extraccion",
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.ALL"
+                  ],
+                  "IntervalSeconds": 30,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2
+                }
+              ],
+              "End": true
+            },
+            "OmitirExtraccion": {
+              "Type": "Pass",
+              "Comment": "Modo incremental: no se vuelve a extraer Neon",
+              "End": true
+            }
+          }
+        }
+      ],
+      "ResultPath": "$.paralelo",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaCarga"
+        }
+      ],
+      "Next": "IniciarCrawler"
+    },
+    "IniciarCrawler": {
+      "Type": "Task",
+      "Comment": "Lanza el crawler de landing para que Athena vea los archivos nuevos",
+      "Resource": "arn:aws:states:::aws-sdk:glue:startCrawler",
+      "Parameters": {
+        "Name": "${proyecto}-crawler-landing"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Glue.CrawlerRunningException"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Glue.CrawlerRunningException"
+          ],
+          "ResultPath": null,
+          "Next": "EsperarCrawler"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaCrawler"
+        }
+      ],
+      "Next": "EsperarCrawler"
+    },
+    "EsperarCrawler": {
+      "Type": "Wait",
+      "Seconds": 30,
+      "Next": "ConsultarCrawler"
+    },
+    "ConsultarCrawler": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:glue:getCrawler",
+      "Parameters": {
+        "Name": "${proyecto}-crawler-landing"
+      },
+      "ResultSelector": {
+        "estado.$": "$.Crawler.State"
+      },
+      "ResultPath": "$.crawler",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaCrawler"
+        }
+      ],
+      "Next": "ValidarCrawlerListo"
+    },
+    "ValidarCrawlerListo": {
+      "Type": "Choice",
+      "Comment": "Si el crawler no terminó (READY), vuelve a esperar",
+      "Choices": [
+        {
+          "Variable": "$.crawler.estado",
+          "StringEquals": "READY",
+          "Next": "ElegirBronze"
+        }
+      ],
+      "Default": "EsperarCrawler"
+    },
+    "ElegirBronze": {
+      "Type": "Choice",
+      "Comment": "En modo full también se cargan los catálogos a bronze",
+      "Choices": [
+        {
+          "Variable": "$.modo",
+          "StringEquals": "full",
+          "Next": "CargarCatalogosBronze"
+        }
+      ],
+      "Default": "CargarBronze"
+    },
+    "CargarCatalogosBronze": {
+      "Type": "Task",
+      "Comment": "landing -> bronze de los catálogos (divipola, festivos, metas)",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "job_load_bronze",
+        "Arguments": {
+          "--lote": "catalogos"
+        }
+      },
+      "TimeoutSeconds": 1500,
+      "ResultSelector": {
+        "JobRunId.$": "$.Id",
+        "Estado.$": "$.JobRunState"
+      },
+      "ResultPath": "$.pasos.bronze_catalogos",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaCatalogosBronze"
+        }
+      ],
+      "Next": "CargarBronze"
+    },
+    "CargarBronze": {
+      "Type": "Task",
+      "Comment": "landing -> bronze del lote pedido; valida que landing y bronze tengan las mismas filas",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "job_load_bronze",
+        "Arguments": {
+          "--lote.$": "$.lote"
+        }
+      },
+      "TimeoutSeconds": 1500,
+      "ResultSelector": {
+        "JobRunId.$": "$.Id",
+        "Estado.$": "$.JobRunState"
+      },
+      "ResultPath": "$.pasos.bronze",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaBronze"
+        }
+      ],
+      "Next": "TransformarSilver"
+    },
+    "TransformarSilver": {
+      "Type": "Task",
+      "Comment": "bronze -> silver: limpia y deduplica con todos los lotes completos",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "job_transform_silver",
+        "Arguments": {
+          "--lote.$": "$.lote"
+        }
+      },
+      "TimeoutSeconds": 1500,
+      "ResultSelector": {
+        "JobRunId.$": "$.Id",
+        "Estado.$": "$.JobRunState"
+      },
+      "ResultPath": "$.pasos.silver",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaSilver"
+        }
+      ],
+      "Next": "TransformarGold"
+    },
+    "TransformarGold": {
+      "Type": "Task",
+      "Comment": "silver -> gold: modelo estrella y agregados",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "job_transform_gold",
+        "Arguments": {
+          "--lote.$": "$.lote"
+        }
+      },
+      "TimeoutSeconds": 1500,
+      "ResultSelector": {
+        "JobRunId.$": "$.Id",
+        "Estado.$": "$.JobRunState"
+      },
+      "ResultPath": "$.pasos.gold",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaGold"
+        }
+      ],
+      "Next": "CargarServing"
+    },
+    "CargarServing": {
+      "Type": "Task",
+      "Comment": "gold -> Neon dw: lo que consulta la API del tablero",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "job_load_serving"
+      },
+      "TimeoutSeconds": 1500,
+      "ResultSelector": {
+        "JobRunId.$": "$.Id",
+        "Estado.$": "$.JobRunState"
+      },
+      "ResultPath": "$.pasos.serving",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaServing"
+        }
+      ],
+      "Next": "RegistrarLote"
+    },
+    "RegistrarLote": {
+      "Type": "Task",
+      "Comment": "Deja el lote como COMPLETADO: una segunda ejecución del mismo lote termina en SinNuevos",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Parameters": {
+        "TableName": "${tabla_control}",
+        "Item": {
+          "lote": {
+            "S.$": "$.lote"
+          },
+          "estado": {
+            "S": "COMPLETADO"
+          },
+          "modo": {
+            "S.$": "$.modo"
+          },
+          "ejecucion": {
+            "S.$": "$$.Execution.Id"
+          },
+          "procesado_en": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "FallaRegistro"
+        }
+      ],
+      "Next": "Exito"
+    },
+    "Exito": {
+      "Type": "Succeed"
+    },
+    "FallaLeerControl": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "LeerControl",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaCarga": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "CargarEnParalelo",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaCrawler": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "IniciarCrawler",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaCatalogosBronze": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "CargarCatalogosBronze",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaBronze": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "CargarBronze",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaSilver": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "TransformarSilver",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaGold": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "TransformarGold",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaServing": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "CargarServing",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "FallaRegistro": {
+      "Type": "Pass",
+      "Comment": "Anota en qué paso falló y sigue al registro de la falla",
+      "Parameters": {
+        "lote.$": "$.lote",
+        "modo.$": "$.modo",
+        "paso": "RegistrarLote",
+        "error.$": "$.error"
+      },
+      "Next": "RegistrarFalla"
+    },
+    "RegistrarFalla": {
+      "Type": "Task",
+      "Comment": "Deja el lote como FALLIDO con el paso y el error",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Parameters": {
+        "TableName": "${tabla_control}",
+        "Item": {
+          "lote": {
+            "S.$": "$.lote"
+          },
+          "estado": {
+            "S": "FALLIDO"
+          },
+          "modo": {
+            "S.$": "$.modo"
+          },
+          "paso": {
+            "S.$": "$.paso"
+          },
+          "error": {
+            "S.$": "$.error.Error"
+          },
+          "causa": {
+            "S.$": "$.error.Cause"
+          },
+          "ejecucion": {
+            "S.$": "$$.Execution.Id"
+          },
+          "fallo_en": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": null,
+          "Next": "PublicarAlerta"
+        }
+      ],
+      "Next": "PublicarAlerta"
+    },
+    "PublicarAlerta": {
+      "Type": "Task",
+      "Comment": "Avisa por correo (tema SNS ceiba-alertas) con el lote, el paso y el error",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_alertas_arn}",
+        "Subject.$": "States.Format('Ceiba pipeline fallo en {}', $.paso)",
+        "Message.$": "States.Format('Lote: {} | Modo: {} | Paso: {} | Error: {} | Causa: {} | Ejecucion: {}', $.lote, $.modo, $.paso, $.error.Error, $.error.Cause, $$.Execution.Id)"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": null,
+          "Next": "Fallo"
+        }
+      ],
+      "Next": "Fallo"
+    },
+    "Fallo": {
+      "Type": "Fail",
+      "Comment": "La ejecución termina en rojo y el Graph view marca el paso exacto",
+      "Error": "PipelineFallido",
+      "CausePath": "$.paso"
+    }
+  }
+}

@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { parametros } from "@/lib/api";
 import { entero, pesos, pesosCortos, porcentajeUnDecimal, unDecimal } from "@/lib/formato";
-import { CANALES, DEPARTAMENTOS, FORMATOS, PERIODOS, ZONAS } from "@/lib/opciones";
+import { CANALES, FORMATOS, PERIODOS, ZONAS, departamentosDeZona, zonasDeDepartamento } from "@/lib/opciones";
 import type {
   CanalesPagos,
   DiaHora,
@@ -87,9 +87,6 @@ export default function Tablero() {
   // El mapa no se filtra por municipio: así siguen viéndose todos los puntos y se puede cambiar de uno a otro.
   const pedirMapa = () => (listo ? parametros("/kpis/mapa", { ...f, municipio: "Todos" }) : null);
 
-  // Departamentos de la zona elegida (solo para el gerente de zona).
-  const mapaZona = useKpi<RespuestaMapa>("/kpis/mapa", rol === "zona" ? { zona: filtros.zona } : null);
-
   const resumen = useKpi<Resumen>("/kpis/resumen", pedir("/kpis/resumen"));
   const ranking = useKpi<RespuestaRanking>(
     "/kpis/ranking",
@@ -118,7 +115,15 @@ export default function Tablero() {
   const cambiar = (campo: keyof Filtros) => (e: React.ChangeEvent<HTMLSelectElement>) => {
     // Al cambiar de zona o de departamento, el municipio elegido puede quedar fuera: se quita.
     if (campo === "zona" || campo === "departamento") setMunicipio(null);
-    setFiltros((previos) => ({ ...previos, [campo]: e.target.value }));
+    const valor = e.target.value;
+    setFiltros((previos) => {
+      const siguiente = { ...previos, [campo]: valor };
+      // Si el departamento elegido no está en la zona nueva, se quita (Cundinamarca sí está en dos zonas).
+      if (campo === "zona" && !departamentosDeZona(valor).some((d) => d.valor === siguiente.departamento)) {
+        siguiente.departamento = "Todos";
+      }
+      return siguiente;
+    });
   };
 
   // Clic en un municipio del mapa o de la lista: lo elige; otro clic en el mismo lo quita.
@@ -126,10 +131,10 @@ export default function Tablero() {
     setMunicipio((actual) => (actual?.codigo === p.codMunicipio ? null : { codigo: p.codMunicipio, nombre: p.municipio }));
   const puedeElegirMunicipio = rol !== "tienda";
 
-  const departamentos =
-    rol === "zona"
-      ? DEPARTAMENTOS.filter((d) => mapaZona.datos?.municipios.some((m) => m.departamento === d.nombre))
-      : DEPARTAMENTOS;
+  // Filtros congruentes: con una zona elegida solo salen sus departamentos, y con un departamento
+  // elegido el gerente general solo ve las zonas donde está.
+  const departamentos = departamentosDeZona(filtros.zona);
+  const zonas = rol === "general" ? zonasDeDepartamento(filtros.departamento) : ZONAS;
 
   const alcanceBase =
     rol === "general" ? "Todo el país" : rol === "zona" ? `Zona ${filtros.zona}` : `Tienda ${tiendaActiva}`;
@@ -203,7 +208,7 @@ export default function Tablero() {
               Zona
               <select className={claseSelect} value={filtros.zona} onChange={cambiar("zona")}>
                 {rol === "general" && <option value="Todas">Todas</option>}
-                {ZONAS.map((z) => (
+                {zonas.map((z) => (
                   <option key={z} value={z}>
                     {z}
                   </option>
@@ -437,7 +442,7 @@ export default function Tablero() {
                 <>
                   <div className="overflow-x-auto">
                     <div
-                      className="grid min-w-[560px] gap-0.5 text-xs"
+                      className="grid min-w-[300px] gap-0.5 text-xs"
                       style={{ gridTemplateColumns: "2.5rem repeat(24, minmax(0, 1fr))" }}
                     >
                       <span />

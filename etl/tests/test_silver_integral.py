@@ -1,4 +1,4 @@
-"""Escenario local full + lote 1 + lote 2 con archivos Parquet sintéticos."""
+"""Escenario local full + lote 1 + lote 2 + lote 3 (novedades e idempotencia)."""
 import json
 import sys
 import tempfile
@@ -78,6 +78,91 @@ def main():
                 assert resultado.count() == 2 and resultado.select("cod_tienda", "prefijo", "numero").distinct().count() == 2
             solo_catalogos = transformar_tablas(spark, str(raiz), "catalogos", fuentes, reglas, Logger())
             assert set(solo_catalogos) == {"festivos_colombia", "divipola_geografia", "metas_venta"}
+
+            # Escenario lote_03: CSV regional (; coma decimal, dd/MM/yyyy, windows-1252) y novedades.
+            div_l3 = spark.createDataFrame(
+                [("5", "5001", "Medellín"), ("11", "11001", "Bogotá D.C."), ("41", "41001", "Neiva")],
+                "codigo_departamento string, codigo_municipio string, nombre_municipio string",
+            )
+            div_l3 = div_l3.withColumn("_lote", F.lit("catalogos")).withColumn("_fecha_ingesta", F.to_timestamp(F.lit("2026-11-30 12:00:00")))
+            div_l3.write.mode("overwrite").parquet(str(raiz / "bronze/divipola_geografia/fuente=divipola_geografia/lote=catalogos"))
+
+            guardar("tienda", "neon_tienda", "full", spark.createDataFrame([
+                ("NEI002", "Ceiba Súper La Floresta", "SUPER", "ZCEN", "41001", 2.937871, -75.295484, 1652.74, "A", "2009-06-20", None, "2026-06-01T12:00:00Z"),
+            ], "cod_tienda string, nombre string, formato string, cod_zona string, cod_municipio_dane string, latitud double, longitud double, area_venta_m2 double, estado string, fecha_apertura string, fecha_cierre string, updated_at string"))
+            guardar("horario_tienda", "neon_horario_tienda", "full", spark.createDataFrame([
+                ("NEI002", 1, "2025-01-01", None, "07:00:00", "21:00:00", False),
+            ], "cod_tienda string, dia_semana int, vigente_desde string, vigente_hasta string, hora_apertura string, hora_cierre string, es_24h boolean"))
+            guardar("caja", "neon_caja", "full", spark.createDataFrame([
+                ("NEI002", 1, "POS", True),
+            ], "cod_tienda string, num_caja int, tipo string, activa boolean"))
+
+            def guardar_csv_lote_03(tabla, fuente, nombre, contenido, encoding):
+                ruta_csv = raiz / "landing_lote_03" / nombre
+                ruta_csv.parent.mkdir(parents=True, exist_ok=True)
+                ruta_csv.write_bytes(contenido.encode(encoding))
+                df_csv = spark.read.option("header", True).option("sep", ";").option("encoding", encoding).csv(str(ruta_csv))
+                guardar(tabla, fuente, "lote_03", df_csv)
+
+            guardar_csv_lote_03(
+                "factura", "ventas_sep2026", "VENTAS_SEP2026.csv",
+                "TIENDA;PREFIJO;NRO_FACTURA;CUFE;FECHA;HORA;CAJA;CANAL;TIPO_DOC_CLIENTE;DOC_CLIENTE;VR_BRUTO;VR_DESCUENTO;VR_IVA;VR_TOTAL;ESTADO;FECHA_MODIFICACION\n"
+                "BOG025;FV02;10;cufe10;05/09/2026;14:30:00;1;TIE;CC;123;1000,50;100,50;143,70;900,00;EMITIDA;05/09/2026 14:35:00\n"
+                "BOG025;FV02;11;cufe11;06/09/2026;10:00:00;1;TIE;CC;123;500,00;0,00;79,83;500,00;ANULADA;06/09/2026 10:05:00\n",
+                "utf-8",
+            )
+            guardar_csv_lote_03(
+                "detalle_factura", "detalle_sep2026", "DETALLE_SEP2026.csv",
+                "TIENDA;PREFIJO;NRO_FACTURA;LINEA;SKU;CANTIDAD;PRECIO_UNITARIO;DESCUENTO;IVA;TOTAL\n"
+                "BOG025;FV02;10;1;SKU1;2,500;400,20;100,50;143,70;900,00\n",
+                "utf-8",
+            )
+            guardar_csv_lote_03(
+                "pago_factura", "pagos_sep2026", "PAGOS_SEP2026.csv",
+                "TIENDA;PREFIJO;NRO_FACTURA;SECUENCIA;MEDIO_PAGO;VALOR;FRANQUICIA;CUOTAS;AUTORIZACION\n"
+                "BOG025;FV02;10;1;TDB;900,00;VISA;;890003\n",
+                "utf-8",
+            )
+            guardar_csv_lote_03(
+                "cliente", "clientes_sep2026", "CLIENTES_SEP2026.csv",
+                "TIPO_DOCUMENTO;NUMERO_DOCUMENTO;NOMBRES;APELLIDOS;RAZON_SOCIAL;EMAIL;CELULAR;FECHA_NACIMIENTO;GENERO;COD_MUNICIPIO_DANE;AUTORIZA_DATOS;FECHA_REGISTRO;UPDATED_AT\n"
+                "CC;999;Yuliana;Suárez Díaz;;a@b.co;300;1990-05-01;F;11001;True;2026-09-01 10:00:00-05;2026-09-07 03:54:34-05\n",
+                "cp1252",
+            )
+            guardar_csv_lote_03(
+                "tienda", "novedades_tiendas_sep2026", "NOVEDADES_TIENDAS_SEP2026.csv",
+                "COD_TIENDA;NOMBRE;FORMATO;COD_ZONA;COD_MUNICIPIO_DANE;DIRECCION;BARRIO;LATITUD;LONGITUD;AREA_VENTA_M2;ESTADO;FECHA_APERTURA;FECHA_CIERRE;TELEFONO;UPDATED_AT\n"
+                "BOG025;Ceiba Súper Marsella;SUPER;ZBOG;11001;Cra 69B;Marsella;4.631874;-74.128613;1450.0;A;2026-09-05;;;2026-09-05 06:00:00-05\n"
+                "NEI002;Ceiba Súper La Floresta;SUPER;ZCEN;41001;Calle 82;La Floresta;2.937871;-75.295484;1652.74;C;2009-06-20;2026-09-12;;2026-09-12 21:30:00-05\n",
+                "cp1252",
+            )
+            guardar_csv_lote_03(
+                "horario_tienda", "novedades_horarios_sep2026", "NOVEDADES_HORARIOS_SEP2026.csv",
+                "COD_TIENDA;DIA_SEMANA;VIGENTE_DESDE;HORA_APERTURA;HORA_CIERRE;ES_24H;VIGENTE_HASTA\n"
+                "BOG025;1;2026-09-05;07:00:00;21:00:00;False;\n",
+                "utf-8",
+            )
+            guardar_csv_lote_03(
+                "caja", "novedades_cajas_sep2026", "NOVEDADES_CAJAS_SEP2026.csv",
+                "COD_TIENDA;NUM_CAJA;TIPO;SERIAL_EQUIPO;ACTIVA\n"
+                "BOG025;1;POS;SN-1;True\n",
+                "utf-8",
+            )
+
+            tablas_l3 = transformar_tablas(spark, str(raiz), "lote_03", fuentes, reglas, Logger())
+            fact_l3 = {r.numero: r for r in tablas_l3["factura"].collect()}
+            assert len(fact_l3) == 4 and fact_l3[10].estado == "E" and fact_l3[11].estado == "A"
+            assert str(fact_l3[10].total) == "900.00" and fact_l3[10].anio == 2026 and fact_l3[10].mes == 9
+            tiendas_l3 = {r.cod_tienda: r for r in tablas_l3["tienda"].collect()}
+            assert set(tiendas_l3) == {"BOG025", "NEI002"}
+            assert tiendas_l3["BOG025"].nombre == "Ceiba Súper Marsella" and tiendas_l3["BOG025"].estado == "A"
+            assert tiendas_l3["NEI002"].estado == "C" and str(tiendas_l3["NEI002"].fecha_cierre) == "2026-09-12"
+            assert tablas_l3["horario_tienda"].count() == 2 and tablas_l3["caja"].count() == 2
+            assert tablas_l3["cliente"].count() == 2 and not {"nombres", "apellidos", "email"}.intersection(tablas_l3["cliente"].columns)
+            # Idempotencia: repetir la corrida de lote_03 mantiene exactamente los mismos conteos.
+            tablas_l3_repetido = transformar_tablas(spark, str(raiz), "lote_03", fuentes, reglas, Logger())
+            for nombre in ("factura", "detalle_factura", "pago_factura", "cliente", "tienda", "horario_tienda", "caja"):
+                assert tablas_l3_repetido[nombre].count() == tablas_l3[nombre].count(), nombre
     finally:
         spark.stop()
 

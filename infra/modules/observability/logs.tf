@@ -1,7 +1,7 @@
 # Grupos de logs con retención de 7 días (si no, CloudWatch los guarda para siempre y cobra).
 
-# Glue escribe en estos grupos compartidos (los 3 de jobs ya existían: los creó la prueba de #5;
-# se importan en infra/imports.tf en vez de crearlos; el de crawlers se crea aquí antes de su primera corrida).
+# Glue escribe en estos grupos compartidos. Se crean aquí con retención de 7 días, así un despliegue
+# desde cero (o después de un destroy) no depende de que AWS los haya creado antes.
 resource "aws_cloudwatch_log_group" "glue" {
   for_each = toset(["/aws-glue/jobs/output", "/aws-glue/jobs/error", "/aws-glue/jobs/logs-v2", "/aws-glue/crawlers"])
 

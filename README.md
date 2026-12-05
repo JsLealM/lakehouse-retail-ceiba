@@ -65,8 +65,8 @@ Toda la infraestructura se crea y se destruye con **Terraform**, y el pipeline s
 
 El sistema tiene dos caminos:
 
-- **Carga por lotes (a demanda, pasos 1 a 6).** Lleva los datos de las fuentes a landing y los hace pasar por cada capa hasta cargar el modelo estrella en Neon `dw`. Hoy cada job se lanza por CLI; en la entrega final los encadena Step Functions, que recibirá `{"modo": "full" | "incremental", "lote": "lote_02"}` y registrará en DynamoDB qué lotes ya se procesaron.
-- **Consulta (en tiempo real, pasos A a F).** La API recibe la petición por HTTPS; la Lambda lee la clave en Secrets Manager, consulta Neon `dw` con un usuario de **solo lectura** y devuelve JSON. El navegador nunca ve credenciales. Hoy la API se prueba con `curl` y ya responde con datos reales; el tablero se conecta a ella en la entrega final.
+- **Carga por lotes (a demanda, pasos 1 a 6).** Lleva los datos de las fuentes a landing y los hace pasar por cada capa hasta cargar el modelo estrella en Neon `dw`. Step Functions encadena los pasos: recibe `{"modo": "full" | "incremental", "lote": "lote_02"}`, registra en DynamoDB qué lotes ya se procesaron y avisa por correo si algo falla. Cada job también se puede lanzar a mano por CLI.
+- **Consulta (en tiempo real, pasos A a F).** La API recibe la petición por HTTPS; la Lambda lee la clave en Secrets Manager, consulta Neon `dw` con un usuario de **solo lectura** y devuelve JSON. El navegador nunca ve credenciales. La API responde con datos reales y el tablero la consume.
 
 | Decisión | Motivo |
 |---|---|
@@ -270,7 +270,7 @@ Todo se crea con Terraform desde [`infra/`](infra/), con el estado remoto en S3 
 | `catalog` | 4 bases del Glue Data Catalog, 4 crawlers y el workgroup de Athena con tope de 1 GB |
 | `ingestion` | Lambdas `ceiba-ingest-drive` y `ceiba-xlsx-to-csv` |
 | `etl` | Los 5 jobs de Glue, sus scripts y configuraciones en S3, y la conexión JDBC a Neon |
-| `orchestration` | Step Functions `pipeline_retail` y la tabla DynamoDB `ceiba-etl-control` (en desarrollo) |
+| `orchestration` | Step Functions `pipeline_retail` y la tabla DynamoDB `ceiba-etl-control` |
 | `api` | HTTP API, Lambda `ceiba-api-kpis` y su capa con `psycopg` |
 | `observability` | Tema SNS de alertas, presupuestos de 10 y 20 USD y logs de CloudWatch |
 
@@ -332,26 +332,99 @@ Las acciones están fijadas por SHA, el flujo tiene permisos de solo lectura y `
 
 ## Despliegue
 
-**Requisitos:** Terraform 1.10 o superior, AWS CLI con un perfil de la cuenta, Python 3.12 y acceso a las dos bases de Neon.
+Con esta guía se levanta todo el proyecto en una cuenta de AWS nueva, se carga y se destruye. Los comandos se corren desde la raíz del repositorio.
+
+### Requisitos
+
+| Qué | Para qué |
+|---|---|
+| Terraform 1.10 o superior | Crea toda la infraestructura (`infra/`) |
+| AWS CLI con un perfil de la cuenta, región `us-east-2` | Cargar secretos, lanzar el pipeline y consultar logs |
+| Python 3.12 con `pip` | Construye la capa `psycopg` de la Lambda de la API |
+| `psql` (cliente de PostgreSQL) | Crear el esquema de Neon `dw` |
+| Dos proyectos de Neon en `us-east-2` | **OLTP** con el esquema `retail` restaurado desde `retail_oltp.pgdump` y **dw** vacío |
+| Docker (opcional) | Probar los jobs de PySpark en local con la imagen de Glue 5 |
+
+### 1. Estado remoto (solo la primera vez)
 
 ```bash
-# 1. Estado remoto (solo la primera vez)
 terraform -chdir=infra/bootstrap init && terraform -chdir=infra/bootstrap apply
-
-# 2. Capa de psycopg para la Lambda de la API
-infra/modules/api/construir_capa.sh
-
-# 3. Infraestructura: revisar el plan y aplicar exactamente ese plan
-cd infra
-terraform init -backend-config=backend.hcl
-terraform plan -out=plan.tfplan
-terraform apply plan.tfplan
-
-# 4. Destruir todo al terminar: primero infra/ y después infra/bootstrap/
-terraform destroy
+terraform -chdir=infra/bootstrap output -raw backend_hcl > infra/backend.hcl
 ```
 
-`terraform.tfvars` y `backend.hcl` no se suben al repositorio. Cómo cargar cada lote, correr los jobs y los crawlers y validar los conteos: [`docs/operacion.md`](docs/operacion.md).
+Crea el bucket `ceiba-tfstate-<id_cuenta>` (versionado y cifrado) donde Terraform guarda su memoria. **No se destruye junto con el proyecto**: si se borrara, Terraform perdería lo que creó.
+
+### 2. Variables privadas
+
+Copia `infra/terraform.tfvars.example` como `infra/terraform.tfvars` y completa los correos de alerta y el host y la base de Neon OLTP. Este archivo y `backend.hcl` no se suben a Git.
+
+### 3. Infraestructura
+
+```bash
+infra/modules/api/construir_capa.sh          # capa psycopg de la Lambda de la API (no está en Git)
+cd infra
+terraform init -backend-config=backend.hcl
+terraform plan -out=plan.tfplan              # revisar qué va a crear
+terraform apply plan.tfplan                  # aplica exactamente ese plan
+```
+
+Crea los 8 módulos (unos 84 recursos): buckets, catálogo, Lambdas, los 5 jobs de Glue, la Step Function, la API y las alertas. Para ver los valores que necesitan los pasos siguientes: `terraform output`.
+
+### 4. Cargar los secretos
+
+Terraform solo crea los secretos **vacíos**: sus valores nunca están en el código ni en el estado. Se cargan con la CLI, con las credenciales de cada Neon:
+
+```bash
+aws secretsmanager put-secret-value --secret-id ceiba/neon-oltp --secret-string \
+  '{"host":"<host>","port":5432,"dbname":"neondb","username":"<usuario>","password":"<clave>"}'
+aws secretsmanager put-secret-value --secret-id ceiba/neon-dw --secret-string \
+  '{"host":"<host>","port":5432,"dbname":"neondb","username":"<dueño>","password":"<clave>",
+    "username_lectura":"api_lectura","password_lectura":"<clave_lectura>"}'
+```
+
+La API usa solo `username_lectura` (permiso de lectura); `job_load_serving` usa `username`.
+
+### 5. Esquema del dw en Neon
+
+Solo si el proyecto Neon `dw` está vacío (un `terraform destroy` no lo toca, porque Neon es externo a AWS). Los scripts y su orden están en [`sql/dw/README.md`](sql/dw/README.md): `01_esquema_dw.sql`, `02_usuario_lectura.sql` y `06_productos.sql`.
+
+### 6. Ejecutar el pipeline
+
+La Step Function `pipeline_retail` encadena ingesta, crawlers y los 5 jobs de Glue. Se lanza con un `modo` y un `lote`:
+
+| Entrada | Qué hace |
+|---|---|
+| `{"modo":"full","lote":"full"}` | Trae los catálogos de Excel y las 14 tablas de Neon, y las lleva hasta el dw. **Va primero y una sola vez.** |
+| `{"modo":"incremental","lote":"lote_01"}` | Trae el lote del Drive y lo lleva hasta el dw |
+| `{"modo":"incremental","lote":"lote_02"}` | Igual; los lotes se procesan **en orden** |
+
+```bash
+ARN=$(terraform -chdir=infra output -raw pipeline_arn)
+aws stepfunctions start-execution --state-machine-arn "$ARN" --input '{"modo":"full","lote":"full"}'
+```
+
+El pipeline registra cada lote en la tabla `ceiba-etl-control`: si el lote ya está `COMPLETADO`, termina en `SinNuevos` sin reprocesar. Si un paso falla, reintenta dos veces, deja el lote como `FALLIDO` con el paso y el error, y avisa por correo. Los logs de cada job salen en CloudWatch, grupo `/aws-glue/jobs/output`. Cómo lanzar cada paso a mano y validar los conteos de cada capa: [`docs/operacion.md`](docs/operacion.md).
+
+### 7. Publicar el tablero
+
+El tablero lee la URL de la API de `NEXT_PUBLIC_API_URL`. Si la API se recreó, su URL cambió: se obtiene con `terraform -chdir=infra output -raw api_url`, se actualiza esa variable en Vercel y se vuelve a publicar con `npx vercel --prod` desde `frontend/`. Si el dominio del tablero cambió, hay que ponerlo también en `origenes_cors`.
+
+### Después de un despliegue desde cero
+
+Un `terraform apply` sobre una cuenta vacía deja esto pendiente:
+
+- **Secretos:** vacíos hasta el paso 4. Sin ellos fallan `job_extract_neon`, `job_load_serving` y toda la API.
+- **Llaves de los compañeros:** los usuarios `ceiba-jhayder` y `ceiba-andres` se recrean sin llaves de acceso. Se crean con `aws iam create-access-key --user-name ceiba-<nombre>` y se entregan por un canal privado.
+- **Alertas:** cada persona debe confirmar el correo de suscripción de SNS; sin eso no llegan los avisos del pipeline ni de los presupuestos.
+- **Datos:** S3 y la tabla de control nacen vacíos; se recargan con el paso 6.
+
+### Destruir
+
+```bash
+cd infra && terraform destroy
+```
+
+Borra todo lo del paso 3, **incluidos los datos de S3, los logs de CloudWatch y los secretos** (se eliminan sin ventana de recuperación). No toca los proyectos de Neon, el bucket del estado ni el usuario que ejecuta Terraform. Para cerrar el proyecto por completo, además se vacía el bucket `ceiba-tfstate-<id_cuenta>` (tiene versiones, así que hay que borrarlas todas) y después se corre `terraform -chdir=infra/bootstrap destroy`.
 
 ## Estado del proyecto
 
@@ -363,10 +436,11 @@ terraform destroy
 | Silver | ✅ 17 tablas; conteos validados contra bronze |
 | CI y protección de `main` | ✅ Activo |
 | Gold | ✅ 16 tablas; conteos validados contra silver |
-| Carga a Neon `dw` | ✅ 11 tablas (733 315 filas); conteos iguales a gold |
-| API | ✅ `/kpis/resumen` con datos reales; 🔄 resto de endpoints |
-| Tablero | 🔄 Publicado con datos de ejemplo; falta conectarlo a la API |
-| Step Functions y lote 3 | ⏳ Pendiente |
+| Carga a Neon `dw` | ✅ 13 tablas, incluidas las dos de productos (169 MB de 512); conteos iguales a gold |
+| API | ✅ Los 8 endpoints con datos reales, filtro por municipio y [OpenAPI](docs/openapi.yaml) |
+| Tablero | ✅ Las 8 preguntas conectadas a la API; el clic en el mapa filtra por municipio |
+| Step Functions | ✅ `pipeline_retail` con reintentos, registro en DynamoDB y alerta por correo |
+| Lote 3 | ⏳ Se procesa en vivo en la sustentación; probado en local |
 
 | Hito | Fecha |
 |---|---|

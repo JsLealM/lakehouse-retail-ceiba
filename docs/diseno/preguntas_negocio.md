@@ -33,5 +33,5 @@ Periodo · zona · departamento · formato de tienda · canal.
 
 ## Pendiente
 
-- **P8 necesita una tabla más.** Los 3 agregados del plan (`agg_ventas_dia`, `agg_ventas_hora`, `agg_pagos_dia`) no dicen si guardan el producto. Para el top de categorías y marcas hace falta un agregado por producto (por ejemplo `agg_ventas_producto_mes`) o que `agg_ventas_dia` incluya `producto_sk`. Definirlo con Jhayder antes del DDL de `dw`.
+- **P8 se resuelve con dos agregados en gold** (no con `producto_sk` en `agg_ventas_dia`): `agg_ventas_categoria_mes` (mes × tienda × categoría × marca propia, 200 761 filas) y `agg_ventas_marca_mes` (mes × tienda × marca, 666 694 filas), solo con facturas emitidas y sin canal. Por producto (SKU) serían 1,5 millones de filas y no caben con holgura en los 0,5 GB de Neon.
 - Los nombres de los endpoints son una propuesta; se confirman al escribir `docs/openapi.yaml`.

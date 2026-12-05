@@ -52,3 +52,38 @@ export const CANALES: Opcion[] = [
   { valor: "APP", nombre: "Aplicación móvil" },
   { valor: "DOM", nombre: "Domicilios por teléfono" },
 ];
+
+// Departamentos que tiene cada zona en la base (dw.dim_tienda). Cundinamarca está en dos zonas:
+// Bogotá y Sabana, y Centro y Sur. Sirve para que los filtros de zona y de departamento sean
+// congruentes entre sí.
+export const DEPARTAMENTOS_POR_ZONA: Record<string, string[]> = {
+  "Antioquia y Chocó": ["Antioquia", "Chocó"],
+  "Bogotá y Sabana": ["Bogotá, D.C.", "Cundinamarca"],
+  Caribe: [
+    "Archipiélago de San Andrés, Providencia y Santa Catalina",
+    "Atlántico",
+    "Bolívar",
+    "Cesar",
+    "Córdoba",
+    "La Guajira",
+    "Magdalena",
+    "Sucre",
+  ],
+  "Centro y Sur": ["Boyacá", "Caquetá", "Cundinamarca", "Huila", "Putumayo"],
+  "Eje Cafetero y Tolima": ["Caldas", "Quindío", "Risaralda", "Tolima"],
+  "Llanos y Amazonía": ["Amazonas", "Casanare", "Guaviare", "Meta"],
+  Pacífico: ["Cauca", "Nariño", "Valle del Cauca"],
+  "Santanderes y Arauca": ["Arauca", "Norte de Santander", "Santander"],
+};
+
+// Departamentos de una zona. Con "Todas" (o una zona desconocida) devuelve todos.
+export function departamentosDeZona(zona: string): Opcion[] {
+  const nombres = DEPARTAMENTOS_POR_ZONA[zona];
+  return nombres ? DEPARTAMENTOS.filter((d) => nombres.includes(d.nombre)) : DEPARTAMENTOS;
+}
+
+// Zonas en las que está un departamento (el valor del filtro). Con "Todos" devuelve todas.
+export function zonasDeDepartamento(valor: string): string[] {
+  const d = DEPARTAMENTOS.find((x) => x.valor === valor);
+  return d ? ZONAS.filter((z) => DEPARTAMENTOS_POR_ZONA[z].includes(d.nombre)) : ZONAS;
+}

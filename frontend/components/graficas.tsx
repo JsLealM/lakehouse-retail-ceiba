@@ -100,8 +100,9 @@ export function BarrasHorizontales({
         const pos = orden.indexOf(f.etiqueta);
         const fondo = semaforo ? ESCALA[2 - Math.floor((pos * 3) / filas.length)] : undefined;
         return (
-        <li key={f.etiqueta} className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-3 text-sm">
-          <span className="truncate text-slate-700" title={f.detalle ?? f.etiqueta}>
+        <li key={f.etiqueta} className="grid grid-cols-[8rem_1fr_auto] items-center gap-3 text-sm">
+          {/* El nombre pasa a otra línea en vez de cortarse: "Alimento para gatos" y "para perros" se distinguen. */}
+          <span className="min-w-0 break-words leading-snug text-slate-700" title={f.detalle ?? f.etiqueta}>
             {f.etiqueta}
             {f.detalle && <span className="ml-1 text-xs text-slate-500">{f.detalle}</span>}
           </span>

@@ -1,6 +1,7 @@
 // Piezas visuales reutilizables del tablero, hechas con HTML y SVG (sin librerías).
 
 import type { ReactNode } from "react";
+import type { Consulta } from "@/lib/usar-api";
 
 export function Tarjeta({
   titulo,
@@ -27,6 +28,47 @@ export function Tarjeta({
       <code className="mt-auto text-xs text-slate-500">{endpoint}</code>
     </section>
   );
+}
+
+// Contenido de una tarjeta según el estado de su consulta: cargando, error con botón de reintento,
+// sin datos, o el contenido.
+export function Cuerpo<T>({
+  consulta,
+  vacio,
+  mensajeVacio = "No hay datos para esta combinación de filtros.",
+  children,
+}: {
+  consulta: Consulta<T>;
+  vacio?: (datos: T) => boolean;
+  mensajeVacio?: string;
+  children: (datos: T) => ReactNode;
+}) {
+  if (consulta.estado === "cargando" || consulta.estado === "inactivo") {
+    return (
+      <div role="status" aria-label="Cargando" className="flex flex-col gap-2">
+        <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
+        <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
+        <div className="h-4 w-5/6 animate-pulse rounded bg-slate-100" />
+        <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100" />
+      </div>
+    );
+  }
+  if (consulta.estado === "error" || consulta.datos === null) {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-2 rounded-lg bg-red-50 p-4 text-sm text-red-800">
+        <span>No se pudo consultar la API.</span>
+        <button
+          type="button"
+          onClick={consulta.reintentar}
+          className="min-h-9 rounded-lg border border-red-300 bg-white px-3 font-medium text-red-800 hover:bg-red-100"
+        >
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+  if (vacio?.(consulta.datos)) return <p className="text-sm text-slate-500">{mensajeVacio}</p>;
+  return <>{children(consulta.datos)}</>;
 }
 
 export function Indicador({ nombre, valor, nota }: { nombre: string; valor: string; nota: string }) {

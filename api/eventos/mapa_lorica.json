@@ -1,0 +1,16 @@
+{
+  "version": "2.0",
+  "rawPath": "/kpis/mapa",
+  "rawQueryString": "desde=2026-07-01&hasta=2026-07-31&municipio=23417",
+  "queryStringParameters": {
+    "desde": "2026-07-01",
+    "hasta": "2026-07-31",
+    "municipio": "23417"
+  },
+  "requestContext": {
+    "http": {
+      "method": "GET",
+      "path": "/kpis/mapa"
+    }
+  }
+}

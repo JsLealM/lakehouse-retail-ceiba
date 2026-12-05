@@ -14,16 +14,18 @@ Tarea #20. API Gateway (HTTP API) llama a `handler.handler()`. La Lambda lee el 
 
 | Ruta | Parámetros (todos opcionales) | Respuesta |
 |---|---|---|
-| `GET /kpis/resumen` | `desde`, `hasta` (AAAA-MM-DD), `zona`, `departamento`, `formato`, `canal` | `ventaNeta`, `facturas`, `ticketPromedio`, `unidadesPorTicket` y los `filtros` aplicados |
+| `GET /kpis/resumen` | `desde`, `hasta` (AAAA-MM-DD), `zona`, `departamento`, `municipio`, `formato`, `canal`, `tienda` | `ventaNeta`, `facturas`, `ticketPromedio`, `unidadesPorTicket` y los `filtros` aplicados |
 | `GET /kpis/ranking` | Los mismos filtros, más `orden` (`ventaNeta` o `ventaPorM2`) y `limite` (1 a 50, por defecto 10) | `tiendas`: tienda, municipio, `ventaNeta` y `ventaPorM2` |
-| `GET /kpis/mapa` | Los mismos filtros | `municipios`: un punto por municipio con coordenadas, `ventaNeta` y número de tiendas; `sinUbicacion`: venta y tiendas de los municipios sin coordenadas (por ejemplo Lorica), para que el total cuadre |
-| `GET /kpis/tiendas-abiertas` | `zona`, `departamento`, `formato`, `tienda` (no admite fechas ni canal: es la foto de ahora, hora de Bogotá) | `horaBogota`, `abiertas`, `cerradas` y `tiendas` con horario y estado |
+| `GET /kpis/mapa` | Los mismos filtros | `municipios`: un punto por municipio con coordenadas, `codMunicipio` (código DANE), `ventaNeta` y número de tiendas; `sinUbicacion`: venta y tiendas de los municipios sin coordenadas (por ejemplo Lorica), para que el total cuadre |
+| `GET /kpis/tiendas-abiertas` | `zona`, `departamento`, `municipio`, `formato`, `tienda` (no admite fechas ni canal: es la foto de ahora, hora de Bogotá) | `horaBogota`, `abiertas`, `cerradas` y `tiendas` con horario y estado |
 | `GET /kpis/canales-pagos` | Los mismos filtros, menos `canal` | `canales` (venta neta por canal) y `mediosPago` (valor por medio de pago) |
-| `GET /kpis/dia-hora` | Fechas (se toman los meses que tocan), `zona`, `departamento`, `formato`, `tienda` y `festivos` (`true` o `false`, por defecto `false`) | `dias` (Lun a Dom) y `valores`: 7 × 24 con la venta neta, 0 donde no hubo ventas |
-| `GET /kpis/metas` | Fechas, `zona`, `departamento`, `formato`, `tienda` y `agrupar` (`zona` o `tienda`, por defecto `zona`) | `metas`: nombre, `real`, `meta` y `cumplimiento` (`null` si no hay meta) |
-| `GET /kpis/productos` | Fechas (meses que tocan), `zona`, `departamento`, `formato`, `tienda` y `limite` (1 a 50, por defecto 10). No admite `canal` | `categorias` y `marcas` (top por venta neta) y `pesoMarcaPropia` (0 a 1, `null` sin ventas) |
+| `GET /kpis/dia-hora` | Fechas (se toman los meses que tocan), `zona`, `departamento`, `municipio`, `formato`, `tienda` y `festivos` (`true` o `false`, por defecto `false`) | `dias` (Lun a Dom) y `valores`: 7 × 24 con la venta neta, 0 donde no hubo ventas |
+| `GET /kpis/metas` | Fechas, `zona`, `departamento`, `municipio`, `formato`, `tienda` y `agrupar` (`zona` o `tienda`, por defecto `zona`) | `metas`: nombre, `real`, `meta` y `cumplimiento` (`null` si no hay meta) |
+| `GET /kpis/productos` | Fechas (meses que tocan), `zona`, `departamento`, `municipio`, `formato`, `tienda` y `limite` (1 a 50, por defecto 10). No admite `canal` | `categorias` y `marcas` (top por venta neta) y `pesoMarcaPropia` (0 a 1, `null` sin ventas) |
 
 `tienda` es el código de la tienda (por ejemplo `BOG001`) y sirve en todos los endpoints.
+
+`municipio` es el **código DANE de 5 dígitos** (con cero inicial: `05001` Medellín, `11001` Bogotá, `23417` Lorica), nunca el nombre: hay nombres con coma, como "Bogotá, D.C.", que la API rechaza. Sirve en los 8 endpoints, igual que `tienda`. Cualquier otro valor responde 400. El mapa devuelve el `codMunicipio` de cada punto, y el tablero lo manda de vuelta al hacer clic en un municipio.
 
 `zona`, `departamento` y `canal` aceptan el código o el nombre (`Andina` o `Z01`). Sin facturas, `ticketPromedio` y `unidadesPorTicket` salen en `null`, no en 0.
 

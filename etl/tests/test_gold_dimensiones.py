@@ -89,15 +89,12 @@ def main():
         ventas_prod = ventas.withColumn("producto_sk", F.lit(1))
         dim_prod_agg = spark.createDataFrame([(1, "C1", "Categoría", "M1", "Marca", True)],
                                              "producto_sk int, cod_categoria string, categoria string, cod_marca string, marca string, es_marca_propia boolean")
-        dim_tienda_agg = spark.createDataFrame([(1, "Z1", "Zona", "11", "Bogotá D.C.", "SUPER")],
-                                               "tienda_sk int, cod_zona string, nombre_zona string, cod_departamento string, departamento string, formato string")
-        cat_mes, marca_mes = crear_agregados_productos(ventas_prod, dim_prod_agg, dim_tienda_agg, Logger())
+        cat_mes, marca_mes = crear_agregados_productos(ventas_prod, dim_prod_agg, Logger())
         fila_cat, fila_marca = cat_mes.first(), marca_mes.first()
         assert fila_cat.num_lineas == 2 and fila_cat.unidades == 2 and fila_cat.venta_neta == 270
-        assert fila_cat.tienda_sk == 1 and fila_cat.cod_categoria == "C1"
+        assert fila_cat.tienda_sk == 1 and fila_cat.cod_categoria == "C1" and fila_cat.es_marca_propia is True
         assert fila_marca.num_lineas == 2 and fila_marca.unidades == 2 and fila_marca.venta_neta == 270
-        assert fila_marca.cod_zona == "Z1" and fila_marca.cod_departamento == "11" and fila_marca.formato == "SUPER"
-        assert fila_marca.cod_marca == "M1" and fila_marca.es_marca_propia is True
+        assert fila_marca.tienda_sk == 1 and fila_marca.cod_marca == "M1" and fila_marca.es_marca_propia is True
         pagos = spark.createDataFrame([("E", 20250630, 1, 2, 300), ("A", 20250630, 1, 2, 500)],
                                       "estado string, fecha_sk int, tienda_sk int, medio_pago_sk int, valor int")
         assert crear_agregado_pagos(pagos, Logger()).first().valor == 300
@@ -164,8 +161,8 @@ def main():
             "agg_ventas_dia": "fecha_sk tienda_sk canal_sk num_facturas num_lineas unidades venta_bruta descuento venta_neta iva venta_total",
             "agg_ventas_hora": "anio mes tienda_sk dia_semana hora_sk es_festivo num_facturas venta_neta",
             "agg_pagos_dia": "fecha_sk tienda_sk medio_pago_sk num_pagos valor",
-            "agg_ventas_categoria_mes": "anio mes tienda_sk cod_categoria categoria num_lineas unidades venta_neta",
-            "agg_ventas_marca_mes": "anio mes cod_zona nombre_zona cod_departamento departamento formato cod_marca marca es_marca_propia num_lineas unidades venta_neta",
+            "agg_ventas_categoria_mes": "anio mes tienda_sk cod_categoria categoria es_marca_propia num_lineas unidades venta_neta",
+            "agg_ventas_marca_mes": "anio mes tienda_sk cod_marca marca es_marca_propia num_lineas unidades venta_neta",
         }
         for tabla, columnas in contratos.items():
             assert not set(columnas.split()) - set(tablas[tabla].columns), tabla

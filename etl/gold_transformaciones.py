@@ -192,8 +192,8 @@ def crear_agregados_ventas(ventas, logger):
     return diario, horario
 
 
-# Agrupa ventas emitidas por categoría/tienda y por marca/zona/departamento/formato al mes.
-def crear_agregados_productos(ventas, dim_producto, dim_tienda, logger):
+# Agrupa ventas emitidas por categoría/tienda y por marca/tienda al mes.
+def crear_agregados_productos(ventas, dim_producto, logger):
     """Genera los agregados mensuales de productos (P8) solo con facturas emitidas."""
     logger.info("crear_agregados_productos: inicio")
     try:
@@ -203,19 +203,14 @@ def crear_agregados_productos(ventas, dim_producto, dim_tienda, logger):
                                             "cod_marca", "marca", "es_marca_propia")),
             "producto_sk", "left",
         )
-        categorias = (con_prod.groupBy("anio", "mes", "tienda_sk", "cod_categoria", "categoria")
+        categorias = (con_prod.groupBy("anio", "mes", "tienda_sk", "cod_categoria", "categoria", "es_marca_propia")
                       .agg(F.count(F.lit(1)).alias("num_lineas"),
                            F.sum("cantidad").alias("unidades"),
                            F.sum("venta_neta").alias("venta_neta")))
-        marcas = (con_prod.join(
-            F.broadcast(dim_tienda.select("tienda_sk", "cod_zona", "nombre_zona",
-                                          "cod_departamento", "departamento", "formato")),
-            "tienda_sk", "left",
-        ).groupBy("anio", "mes", "cod_zona", "nombre_zona", "cod_departamento", "departamento",
-                  "formato", "cod_marca", "marca", "es_marca_propia")
-          .agg(F.count(F.lit(1)).alias("num_lineas"),
-               F.sum("cantidad").alias("unidades"),
-               F.sum("venta_neta").alias("venta_neta")))
+        marcas = (con_prod.groupBy("anio", "mes", "tienda_sk", "cod_marca", "marca", "es_marca_propia")
+                  .agg(F.count(F.lit(1)).alias("num_lineas"),
+                       F.sum("cantidad").alias("unidades"),
+                       F.sum("venta_neta").alias("venta_neta")))
     except Exception as error:
         logger.error(f"crear_agregados_productos: fallo: {error}")
         raise

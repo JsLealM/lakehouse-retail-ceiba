@@ -94,7 +94,7 @@ def transformar_modelo_estrella(spark, datos, logger):
         metas = crear_hecho_metas(datos["metas_venta"], tiendas, logger)
         # Paso 3. Crear los agregados que consultará el esquema de serving.
         diario, horario = crear_agregados_ventas(ventas, logger)
-        categorias_mes, marcas_mes = crear_agregados_productos(ventas, productos, tiendas, logger)
+        categorias_mes, marcas_mes = crear_agregados_productos(ventas, productos, logger)
         pagos_dia = crear_agregado_pagos(pagos, logger)
         tablas = {"dim_fecha": fechas, "dim_hora": horas, "dim_cliente": clientes, "dim_tienda": tiendas,
                   "dim_producto": productos, "dim_canal": canales, "dim_medio_pago": medios,

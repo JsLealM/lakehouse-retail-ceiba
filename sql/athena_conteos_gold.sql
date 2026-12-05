@@ -87,37 +87,45 @@ conteos AS (
     SELECT 14, 'agg_pagos_dia: valor emitido',
            (SELECT CAST(sum(valor) AS decimal(20,2)) FROM pagos_emitidos),
            (SELECT CAST(sum(valor) AS decimal(20,2)) FROM ceiba_gold.agg_pagos_dia)
+    UNION ALL
+    SELECT 15, 'agg_ventas_categoria_mes: venta neta emitida',
+           (SELECT CAST(sum(total_linea - iva_linea) AS decimal(20,2)) FROM lineas_emitidas),
+           (SELECT CAST(sum(venta_neta) AS decimal(20,2)) FROM ceiba_gold.agg_ventas_categoria_mes)
+    UNION ALL
+    SELECT 16, 'agg_ventas_marca_mes: venta neta emitida',
+           (SELECT CAST(sum(total_linea - iva_linea) AS decimal(20,2)) FROM lineas_emitidas),
+           (SELECT CAST(sum(venta_neta) AS decimal(20,2)) FROM ceiba_gold.agg_ventas_marca_mes)
     -- Dimensiones: una fila por registro de silver.
     UNION ALL
-    SELECT 15, 'dim_cliente: filas (+1 consumidor final)',
+    SELECT 17, 'dim_cliente: filas (+1 consumidor final)',
            CAST((SELECT count(*) + 1 FROM ceiba_silver.cliente) AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_cliente) AS decimal(20,2))
     UNION ALL
-    SELECT 16, 'dim_tienda: filas',
+    SELECT 18, 'dim_tienda: filas',
            CAST((SELECT count(*) FROM ceiba_silver.tienda) AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_tienda) AS decimal(20,2))
     UNION ALL
-    SELECT 17, 'dim_tienda_horario: filas',
+    SELECT 19, 'dim_tienda_horario: filas',
            CAST((SELECT count(*) FROM ceiba_silver.horario_tienda) AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_tienda_horario) AS decimal(20,2))
     UNION ALL
-    SELECT 18, 'dim_producto: filas',
+    SELECT 20, 'dim_producto: filas',
            CAST((SELECT count(*) FROM ceiba_silver.producto) AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_producto) AS decimal(20,2))
     UNION ALL
-    SELECT 19, 'dim_canal: filas',
+    SELECT 21, 'dim_canal: filas',
            CAST((SELECT count(*) FROM ceiba_silver.canal_venta) AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_canal) AS decimal(20,2))
     UNION ALL
-    SELECT 20, 'dim_medio_pago: filas',
+    SELECT 22, 'dim_medio_pago: filas',
            CAST((SELECT count(*) FROM ceiba_silver.medio_pago) AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_medio_pago) AS decimal(20,2))
     UNION ALL
-    SELECT 21, 'dim_hora: filas (0 a 23)',
+    SELECT 23, 'dim_hora: filas (0 a 23)',
            CAST(24 AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_hora) AS decimal(20,2))
     UNION ALL
-    SELECT 22, 'dim_fecha: días festivos (fechas distintas)',
+    SELECT 24, 'dim_fecha: días festivos (fechas distintas)',
            CAST((SELECT count(DISTINCT fecha) FROM ceiba_silver.festivos_colombia) AS decimal(20,2)),
            CAST((SELECT count(*) FROM ceiba_gold.dim_fecha WHERE es_festivo) AS decimal(20,2))
 )

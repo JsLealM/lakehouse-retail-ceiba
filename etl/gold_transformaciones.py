@@ -192,6 +192,32 @@ def crear_agregados_ventas(ventas, logger):
     return diario, horario
 
 
+# Agrupa ventas emitidas por categoría/tienda y por marca/tienda al mes.
+def crear_agregados_productos(ventas, dim_producto, logger):
+    """Genera los agregados mensuales de productos (P8) solo con facturas emitidas."""
+    logger.info("crear_agregados_productos: inicio")
+    try:
+        activas = ventas.filter(F.col("estado") == "E")
+        con_prod = activas.join(
+            F.broadcast(dim_producto.select("producto_sk", "cod_categoria", "categoria",
+                                            "cod_marca", "marca", "es_marca_propia")),
+            "producto_sk", "left",
+        )
+        categorias = (con_prod.groupBy("anio", "mes", "tienda_sk", "cod_categoria", "categoria", "es_marca_propia")
+                      .agg(F.count(F.lit(1)).alias("num_lineas"),
+                           F.sum("cantidad").alias("unidades"),
+                           F.sum("venta_neta").alias("venta_neta")))
+        marcas = (con_prod.groupBy("anio", "mes", "tienda_sk", "cod_marca", "marca", "es_marca_propia")
+                  .agg(F.count(F.lit(1)).alias("num_lineas"),
+                       F.sum("cantidad").alias("unidades"),
+                       F.sum("venta_neta").alias("venta_neta")))
+    except Exception as error:
+        logger.error(f"crear_agregados_productos: fallo: {error}")
+        raise
+    logger.info("crear_agregados_productos: ok (evaluación diferida)")
+    return categorias, marcas
+
+
 # Agrupa pagos de facturas emitidas por fecha, tienda y medio de pago.
 def crear_agregado_pagos(pagos, logger):
     """Agrupa los pagos de facturas emitidas por día, tienda y medio de pago."""

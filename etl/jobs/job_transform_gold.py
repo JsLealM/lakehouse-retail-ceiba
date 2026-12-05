@@ -11,7 +11,8 @@ from pyspark.sql import SparkSession, functions as F
 
 from gold_transformaciones import (crear_dimension_fecha, crear_dimension_cliente, crear_dimension_clave,
     crear_dimension_hora, crear_dimension_producto, crear_dimension_tienda, crear_dimension_horario,
-    crear_hecho_ventas, crear_hecho_pagos, crear_hecho_metas, crear_agregados_ventas, crear_agregado_pagos)
+    crear_hecho_ventas, crear_hecho_pagos, crear_hecho_metas, crear_agregados_ventas,
+    crear_agregados_productos, crear_agregado_pagos)
 
 
 # Logger estándar de Python hacia stdout: Glue envía la salida estándar del driver a CloudWatch
@@ -93,11 +94,13 @@ def transformar_modelo_estrella(spark, datos, logger):
         metas = crear_hecho_metas(datos["metas_venta"], tiendas, logger)
         # Paso 3. Crear los agregados que consultará el esquema de serving.
         diario, horario = crear_agregados_ventas(ventas, logger)
+        categorias_mes, marcas_mes = crear_agregados_productos(ventas, productos, logger)
         pagos_dia = crear_agregado_pagos(pagos, logger)
         tablas = {"dim_fecha": fechas, "dim_hora": horas, "dim_cliente": clientes, "dim_tienda": tiendas,
                   "dim_producto": productos, "dim_canal": canales, "dim_medio_pago": medios,
                   "dim_tienda_horario": horarios, "fact_ventas": ventas, "fact_pagos": pagos, "fact_metas": metas,
-                  "agg_ventas_dia": diario, "agg_ventas_hora": horario, "agg_pagos_dia": pagos_dia}
+                  "agg_ventas_dia": diario, "agg_ventas_hora": horario, "agg_pagos_dia": pagos_dia,
+                  "agg_ventas_categoria_mes": categorias_mes, "agg_ventas_marca_mes": marcas_mes}
     except Exception as error:
         logger.error(f"transformar_modelo_estrella: fallo: {error}")
         raise
@@ -135,9 +138,12 @@ def validar_totales_gold(datos, tablas, logger):
         ventas = tablas["fact_ventas"].filter(F.col("estado") == "E").agg(F.sum("venta_neta")).first()[0]
         ventas_agg = tablas["agg_ventas_dia"].agg(F.sum("venta_neta")).first()[0]
         ventas_hora = tablas["agg_ventas_hora"].agg(F.sum("venta_neta")).first()[0]
+        ventas_cat = tablas["agg_ventas_categoria_mes"].agg(F.sum("venta_neta")).first()[0]
+        ventas_marca = tablas["agg_ventas_marca_mes"].agg(F.sum("venta_neta")).first()[0]
         pagos = tablas["fact_pagos"].filter(F.col("estado") == "E").agg(F.sum("valor")).first()[0]
         pagos_agg = tablas["agg_pagos_dia"].agg(F.sum("valor")).first()[0]
-        if silver != gold or ventas != ventas_agg or ventas != ventas_hora or pagos != pagos_agg:
+        if (silver != gold or ventas != ventas_agg or ventas != ventas_hora
+                or ventas != ventas_cat or ventas != ventas_marca or pagos != pagos_agg):
             raise ValueError("Los totales de silver, hechos o agregados no coinciden")
     except Exception as error:
         logger.error(f"validar_totales_gold: fallo: {error}")

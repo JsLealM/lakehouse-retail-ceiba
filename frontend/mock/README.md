@@ -8,4 +8,4 @@ Estos JSON muestran la forma exacta que devolverán los endpoints de `api_kpis` 
 | `kpis-ranking.json` | `GET /kpis/ranking` |
 | `kpis-mapa.json` | `GET /kpis/mapa` |
 
-El prototipo calcula estas mismas respuestas en `lib/api.ts` a partir de `lib/datos-ejemplo.ts`, para que los filtros funcionen. Los tipos de cada respuesta están en `lib/tipos.ts`. Cuando la API esté desplegada, las funciones de `lib/api.ts` se cambian por llamadas a estos endpoints y los componentes siguen igual.
+Estas respuestas son de referencia: muestran la forma exacta de cada endpoint. El tablero ya no las usa; consulta la API real (`lib/api.ts` y `lib/usar-api.ts`). Los tipos de cada respuesta están en `lib/tipos.ts`.

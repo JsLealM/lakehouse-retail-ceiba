@@ -16,13 +16,16 @@ Tres vistas (gerente general, gerente de zona y administrador de tienda) con fil
 | `components/tablero.tsx` | Tablero: filtros, tarjetas de KPIs y bloques por pregunta |
 | `components/graficas.tsx` | Gráficas de barras y donas |
 | `components/mapa.tsx` | Mapa de calor de ventas por municipio (Leaflet) |
-| `lib/api.ts` | Acceso a los datos de cada endpoint |
+| `lib/api.ts` | Dirección de la API y armado de los parámetros de cada endpoint según los filtros |
+| `lib/usar-api.ts` | Hook `useKpi`: pide un endpoint, maneja carga, error y reintento |
+| `lib/opciones.ts` | Opciones reales de los filtros (zonas, departamentos, formatos, canales, periodos) |
 | `lib/tipos.ts` | Tipos de cada respuesta de la API |
-| `lib/datos-ejemplo.ts` | Datos de ejemplo mientras la API no tiene datos reales |
 | `lib/formato.ts` | Formato de moneda y números en español de Colombia |
 | `mock/` | Respuestas de ejemplo con la forma exacta de la API ([detalle](mock/README.md)) |
 
-Hoy el tablero usa datos de ejemplo calculados en `lib/api.ts`. Cuando la API tenga los datos de Neon `dw`, esas funciones se cambian por llamadas a los endpoints y los componentes siguen iguales.
+Las 8 preguntas (P1 a P8) usan datos reales: cada tarjeta pide su endpoint a la API y muestra su propio estado de carga, error con botón de reintento, o "sin datos". El filtro de canal solo aplica a P1, P2 y P3 (la API no lo admite en las demás). Los departamentos "Bogotá, D.C." y San Andrés se mandan con su código DANE porque la API rechaza las comas.
+
+La API solo permite peticiones desde el dominio de Vercel (CORS), así que en `localhost` las tarjetas mostrarán el estado de error.
 
 ## Correr en local
 

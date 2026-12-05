@@ -64,7 +64,7 @@ aws glue start-crawler --name ceiba-crawler-silver
 
 ### Gold
 
-Después de `job_transform_gold`, correr `ceiba-crawler-gold` y `sql/athena_conteos_gold.sql`: los 22 chequeos deben dar `coincide = true` (hechos con las mismas filas y montos que silver, agregados iguales a las facturas emitidas y una fila por registro en cada dimensión).
+Después de `job_transform_gold`, correr `ceiba-crawler-gold` y `sql/athena_conteos_gold.sql`: los 24 chequeos deben dar `coincide = true` (hechos con las mismas filas y montos que silver, agregados iguales a las facturas emitidas y una fila por registro en cada dimensión).
 
 ```bash
 aws glue start-job-run --job-name job_transform_gold

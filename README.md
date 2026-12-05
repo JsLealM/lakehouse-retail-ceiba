@@ -251,7 +251,7 @@ Cada capa se valida con conteos en Athena:
 
 - **Landing → bronze** ([`sql/athena_conteos.sql`](sql/athena_conteos.sql)): las **23 fuentes** tienen las mismas filas.
 - **Bronze → silver** ([`sql/athena_conteos_silver.sql`](sql/athena_conteos_silver.sql)): en las **17 tablas**, las filas de silver son iguales a las llaves distintas de bronze (sin pérdidas ni duplicados). Resultado en [`docs/evidencias/avance2/42-conteos-athena-silver.md`](docs/evidencias/avance2/42-conteos-athena-silver.md).
-- **Silver → gold** ([`sql/athena_conteos_gold.sql`](sql/athena_conteos_gold.sql)): **22 chequeos**. Los hechos conservan todas las filas y montos, los agregados suman lo mismo que las facturas emitidas y cada dimensión tiene una fila por registro. Resultado en [`docs/evidencias/avance2/42-conteos-athena-gold.md`](docs/evidencias/avance2/42-conteos-athena-gold.md).
+- **Silver → gold** ([`sql/athena_conteos_gold.sql`](sql/athena_conteos_gold.sql)): **24 chequeos**. Los hechos conservan todas las filas y montos, los agregados suman lo mismo que las facturas emitidas y cada dimensión tiene una fila por registro. Resultado en [`docs/evidencias/avance2/42-conteos-athena-gold.md`](docs/evidencias/avance2/42-conteos-athena-gold.md).
 
 <details>
 <summary><b>Ver conteos de landing y bronze en Athena</b></summary>
@@ -362,7 +362,7 @@ terraform destroy
 | Bronze | ✅ 23 fuentes, conteos iguales a landing |
 | Silver | ✅ 17 tablas; conteos validados contra bronze |
 | CI y protección de `main` | ✅ Activo |
-| Gold | ✅ 14 tablas; conteos validados contra silver |
+| Gold | ✅ 16 tablas; conteos validados contra silver |
 | Carga a Neon `dw` | ✅ 11 tablas (733 315 filas); conteos iguales a gold |
 | API | ✅ `/kpis/resumen` con datos reales; 🔄 resto de endpoints |
 | Tablero | 🔄 Publicado con datos de ejemplo; falta conectarlo a la API |

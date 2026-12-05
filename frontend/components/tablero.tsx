@@ -19,6 +19,7 @@ import type { Filtros, Resumen, Rol } from "@/lib/tipos";
 import {
   BarrasHorizontales,
   Dona,
+  ESCALA,
   Indicador,
   LeyendaEscala,
   Tarjeta,
@@ -348,6 +349,18 @@ export default function Tablero() {
                 formatear={porM2 ? pesos : pesosCortos}
                 semaforo
               />
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                {[
+                  { color: ESCALA[2], texto: "Verde: el tercio que más vende" },
+                  { color: ESCALA[1], texto: "Amarillo: el tercio del medio" },
+                  { color: ESCALA[0], texto: "Rojo: el tercio que menos vende" },
+                ].map((l) => (
+                  <li key={l.texto} className="flex items-center gap-1.5">
+                    <span aria-hidden className="inline-block h-3 w-3 rounded-sm" style={{ background: l.color }} />
+                    {l.texto}
+                  </li>
+                ))}
+              </ul>
             </Tarjeta>
 
             <Tarjeta titulo="Mapa de calor de ventas" pregunta="P3" endpoint="GET /kpis/mapa">
@@ -426,16 +439,20 @@ export default function Tablero() {
             </Tarjeta>
 
             <Tarjeta titulo="Cómo se vende" pregunta="P5" endpoint="GET /kpis/canales-pagos">
+              <h3 className="text-xs font-semibold text-slate-600">Canal (venta neta, sin IVA)</h3>
               <Dona
                 partes={datos.canalesPagos.canales.map((c) => ({ nombre: c.canal, valor: c.ventaNeta }))}
               />
               <div className="flex flex-col gap-2">
-                <h3 className="text-xs font-semibold text-slate-600">Medio de pago</h3>
+                <h3 className="text-xs font-semibold text-slate-600">Medio de pago (valor pagado, incluye IVA)</h3>
                 <BarrasHorizontales
                   filas={datos.canalesPagos.mediosPago.map((m) => ({ etiqueta: m.medio, valor: m.valor }))}
                   formatear={pesosCortos}
                   colorClase="bg-violet-300"
                 />
+                <p className="text-xs text-slate-500">
+                  Los pagos incluyen IVA, por eso su total es mayor que la venta neta de los canales.
+                </p>
               </div>
             </Tarjeta>
           </div>

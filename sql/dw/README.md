@@ -34,7 +34,14 @@ Reglas que `job_transform_gold` y `job_load_serving` deben respetar:
 - `venta_neta` es el valor sin IVA y después de descuentos. Las facturas anuladas no se suman.
 - `job_load_serving` carga primero las dimensiones y después los hechos. Para recargar se puede usar `TRUNCATE ... CASCADE` sobre las dimensiones.
 
-**Pendiente:** la tabla para `/kpis/productos` (pregunta 8), que hay que acordar con Jhayder.
+Pregunta 8 (`/kpis/productos`): dos agregados mensuales por tienda, solo facturas emitidas y sin canal.
+
+| Tabla | Grano | La usa |
+|---|---|---|
+| `agg_ventas_categoria_mes` | mes × tienda × categoría × marca propia | `/kpis/productos` (top de categorías) |
+| `agg_ventas_marca_mes` | mes × tienda × marca | `/kpis/productos` (top de marcas y peso de la marca propia) |
+
+Si el `dw` ya existe, se agregan con `sql/dw/06_productos.sql` (no borra nada).
 
 ## Cómo ejecutarlo
 
@@ -47,6 +54,9 @@ psql "$URL_DUENO" -v ON_ERROR_STOP=1 -v clave="$CLAVE_LECTURA" -f sql/dw/02_usua
 
 # 3. Verificación (con api_lectura)
 psql "$URL_LECTURA" -f sql/dw/03_verificar.sql
+
+# 4. Solo si el dw ya existía antes de la pregunta 8: crear sus 2 tablas (con neondb_owner)
+psql "$URL_DUENO" -v ON_ERROR_STOP=1 -f sql/dw/06_productos.sql
 ```
 
 Si se vuelve a ejecutar `01`, hay que ejecutar también `02`: al borrar el esquema se pierden los permisos de `api_lectura`.

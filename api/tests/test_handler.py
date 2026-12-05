@@ -371,6 +371,9 @@ class CursorSecuencia(CursorFalso):
     def fetchall(self):
         return self.resultados.pop(0)
 
+    def fetchone(self):
+        return self.resultados.pop(0)
+
 
 def conexion_secuencia(monkeypatch, *resultados):
     con = ConexionFalsa(None)
@@ -485,3 +488,52 @@ def test_tienda_filtra_en_resumen_con_parametro(conexion):
     handler.handler(evento(params={"tienda": "BOG001"}), None)
     sql, params = conexion.cursor_falso.ejecutado[-1]
     assert "t.cod_tienda = %s" in sql and "BOG001" not in sql and params == ["BOG001"]
+
+
+# --- /kpis/productos -----------------------------------------------------------------------------
+
+
+def test_productos_devuelve_top_categorias_marcas_y_peso_marca_propia(monkeypatch):
+    con = conexion_secuencia(
+        monkeypatch,
+        [("Despensa", Decimal("700.50")), ("Lácteos", Decimal("300.00"))],
+        [("Ceiba", Decimal("400.00")), ("Marca X", Decimal("250.25"))],
+        (Decimal("400.00"), Decimal("1600.00")),
+    )
+    r = handler.handler(evento("/kpis/productos", params={"desde": "2026-07-15", "zona": "Andina"}), None)
+    assert r["statusCode"] == 200
+    c = cuerpo(r)
+    assert c["categorias"][0] == {"nombre": "Despensa", "ventaNeta": 700.5}
+    assert c["marcas"] == [
+        {"nombre": "Ceiba", "ventaNeta": 400.0},
+        {"nombre": "Marca X", "ventaNeta": 250.25},
+    ]
+    assert c["pesoMarcaPropia"] == 0.25
+    # Tres consultas parametrizadas: nada del usuario en el SQL, el límite va como parámetro.
+    assert len(con.cursor_falso.ejecutado) == 3
+    categorias, marcas, propia = con.cursor_falso.ejecutado
+    assert categorias[1] == [date(2026, 7, 1), "Andina", "Andina", 10]
+    assert marcas[1] == [date(2026, 7, 1), "Andina", "Andina", 10]
+    assert propia[1] == [date(2026, 7, 1), "Andina", "Andina"]
+    assert all("Andina" not in sql for sql, _ in con.cursor_falso.ejecutado)
+    assert "agg_ventas_categoria_mes" in categorias[0] and "agg_ventas_marca_mes" in marcas[0]
+
+
+def test_productos_sin_ventas_devuelve_listas_vacias_y_peso_null(monkeypatch):
+    conexion_secuencia(monkeypatch, [], [], (Decimal("0"), Decimal("0")))
+    c = cuerpo(handler.handler(evento("/kpis/productos"), None))
+    assert c["categorias"] == [] and c["marcas"] == [] and c["pesoMarcaPropia"] is None
+
+
+def test_productos_acepta_limite_y_tienda(monkeypatch):
+    con = conexion_secuencia(monkeypatch, [], [], (Decimal("0"), Decimal("0")))
+    r = handler.handler(evento("/kpis/productos", params={"limite": "3", "tienda": "BOG001"}), None)
+    assert r["statusCode"] == 200
+    assert con.cursor_falso.ejecutado[0][1] == ["BOG001", 3]
+
+
+@pytest.mark.parametrize("params", [{"canal": "Web"}, {"limite": "0"}, {"limite": "51"}, {"orden": "ventaNeta"}])
+def test_productos_rechaza_parametros_invalidos(monkeypatch, params):
+    con = conexion_secuencia(monkeypatch, [], [], (0, 0))
+    assert handler.handler(evento("/kpis/productos", params=params), None)["statusCode"] == 400
+    assert con.cursor_falso.ejecutado == []

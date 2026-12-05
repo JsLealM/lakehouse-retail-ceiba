@@ -16,6 +16,7 @@ Endpoints:
     GET /kpis/canales-pagos      venta neta por canal y valor pagado por medio de pago
     GET /kpis/dia-hora           cuadrícula día de la semana × hora (días normales o festivos)
     GET /kpis/metas              venta real contra meta mensual, por zona o por tienda
+    GET /kpis/productos          top de categorías y de marcas, y peso de la marca propia
 """
 
 import json
@@ -48,6 +49,7 @@ PARAMETROS_EXTRA = {
     "/kpis/ranking": ("orden", "limite"),
     "/kpis/dia-hora": ("festivos",),
     "/kpis/metas": ("agrupar",),
+    "/kpis/productos": ("limite",),
 }
 # Filtros que una ruta NO usa: se rechazan con 400 en vez de ignorarlos en silencio.
 # Tiendas abiertas es una foto de "ahora": no tiene rango de fechas ni canal.
@@ -57,6 +59,7 @@ PARAMETROS_NO_APLICAN = {
     "/kpis/canales-pagos": ("canal",),
     "/kpis/dia-hora": ("canal",),
     "/kpis/metas": ("canal",),
+    "/kpis/productos": ("canal",),  # los agregados de productos no guardan el canal
 }
 # Agrupación permitida en metas -> columna del SQL. El texto del usuario nunca entra al SQL.
 AGRUPAR_METAS = {"zona": "t.nombre_zona", "tienda": "t.cod_tienda"}
@@ -573,6 +576,64 @@ def kpis_metas(filtros):
     }
 
 
+# Productos: dos agregados mensuales por tienda (solo facturas emitidas, sin canal).
+# Guardan año y mes, no fecha: se toman los meses que toca el rango, igual que dia-hora y metas.
+SQL_CATEGORIAS = """
+    SELECT COALESCE(c.categoria, 'Sin categoría') AS nombre, SUM(c.venta_neta) AS venta_neta
+    FROM dw.agg_ventas_categoria_mes c
+    JOIN dw.dim_tienda t ON t.tienda_sk = c.tienda_sk
+    {where}
+    GROUP BY c.cod_categoria, c.categoria
+    ORDER BY venta_neta DESC, nombre
+    LIMIT %s
+"""
+
+SQL_MARCAS = """
+    SELECT COALESCE(m.marca, 'Sin marca') AS nombre, SUM(m.venta_neta) AS venta_neta
+    FROM dw.agg_ventas_marca_mes m
+    JOIN dw.dim_tienda t ON t.tienda_sk = m.tienda_sk
+    {where}
+    GROUP BY m.cod_marca, m.marca
+    ORDER BY venta_neta DESC, nombre
+    LIMIT %s
+"""
+
+# Peso de la marca propia = venta de marca propia / venta total, sobre el mismo filtro.
+SQL_MARCA_PROPIA = """
+    SELECT COALESCE(SUM(m.venta_neta) FILTER (WHERE m.es_marca_propia), 0) AS venta_propia,
+           COALESCE(SUM(m.venta_neta), 0)                                 AS venta_total
+    FROM dw.agg_ventas_marca_mes m
+    JOIN dw.dim_tienda t ON t.tienda_sk = m.tienda_sk
+    {where}
+"""
+
+
+def _donde_productos(filtros, alias):
+    condiciones, params = condiciones_mes(filtros, alias)
+    tienda, params_tienda = lista_condiciones(sin_fechas(filtros))
+    condiciones += tienda
+    params += params_tienda
+    return ("WHERE " + " AND ".join(condiciones)) if condiciones else "", params
+
+
+def kpis_productos(filtros):
+    limite = filtros.get("limite", LIMITE_RANKING)
+    where_c, params_c = _donde_productos(filtros, "c")
+    where_m, params_m = _donde_productos(filtros, "m")
+
+    categorias = consultar(SQL_CATEGORIAS.format(where=where_c), params_c + [limite], todas=True)
+    marcas = consultar(SQL_MARCAS.format(where=where_m), params_m + [limite], todas=True)
+    venta_propia, venta_total = consultar(SQL_MARCA_PROPIA.format(where=where_m), params_m)
+
+    return {
+        "filtros": filtros,
+        "categorias": [{"nombre": n, "ventaNeta": round(float(v), 2)} for n, v in categorias],
+        "marcas": [{"nombre": n, "ventaNeta": round(float(v), 2)} for n, v in marcas],
+        # Sin ventas no hay peso: null, no 0.
+        "pesoMarcaPropia": round(float(venta_propia) / float(venta_total), 4) if venta_total else None,
+    }
+
+
 RUTAS = {
     "/kpis/resumen": kpis_resumen,
     "/kpis/ranking": kpis_ranking,
@@ -581,6 +642,7 @@ RUTAS = {
     "/kpis/canales-pagos": kpis_canales_pagos,
     "/kpis/dia-hora": kpis_dia_hora,
     "/kpis/metas": kpis_metas,
+    "/kpis/productos": kpis_productos,
 }
 
 

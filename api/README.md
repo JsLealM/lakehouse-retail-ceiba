@@ -21,8 +21,9 @@ Tarea #20. API Gateway (HTTP API) llama a `handler.handler()`. La Lambda lee el 
 | `GET /kpis/canales-pagos` | Los mismos filtros, menos `canal` | `canales` (venta neta por canal) y `mediosPago` (valor por medio de pago) |
 | `GET /kpis/dia-hora` | Fechas (se toman los meses que tocan), `zona`, `departamento`, `formato`, `tienda` y `festivos` (`true` o `false`, por defecto `false`) | `dias` (Lun a Dom) y `valores`: 7 × 24 con la venta neta, 0 donde no hubo ventas |
 | `GET /kpis/metas` | Fechas, `zona`, `departamento`, `formato`, `tienda` y `agrupar` (`zona` o `tienda`, por defecto `zona`) | `metas`: nombre, `real`, `meta` y `cumplimiento` (`null` si no hay meta) |
+| `GET /kpis/productos` | Fechas (meses que tocan), `zona`, `departamento`, `formato`, `tienda` y `limite` (1 a 50, por defecto 10). No admite `canal` | `categorias` y `marcas` (top por venta neta) y `pesoMarcaPropia` (0 a 1, `null` sin ventas) |
 
-`/kpis/productos` (P8) queda pendiente hasta definir la tabla de productos con Jhayder. `tienda` es el código de la tienda (por ejemplo `BOG001`) y sirve en todos los endpoints.
+`tienda` es el código de la tienda (por ejemplo `BOG001`) y sirve en todos los endpoints.
 
 `zona`, `departamento` y `canal` aceptan el código o el nombre (`Andina` o `Z01`). Sin facturas, `ticketPromedio` y `unidadesPorTicket` salen en `null`, no en 0.
 

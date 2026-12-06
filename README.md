@@ -82,8 +82,8 @@ El sistema tiene dos caminos:
 |---|---|---|---|
 | **landing** | `landing/fuente=<fuente>/fecha_ingesta=AAAA-MM-DD/` | Dato crudo, tal como llega (CSV, JSONL, Parquet de Neon) | `job_extract_neon`, Lambda `ceiba-ingest-drive` |
 | **bronze** | `bronze/<tabla>/fuente=<fuente>/lote=<lote>/` | Copia fiel en Parquet + 5 columnas de control (`_origen`, `_fuente`, `_lote`, `_fecha_ingesta`, `_hash_registro`) | `job_load_bronze` |
-| **silver** | `silver/<tabla>/anio=AAAA/mes=MM/` | Datos limpios: nombres unificados, tipos, fechas en hora de Colombia, duplicados resueltos y clientes anonimizados | `job_transform_silver` |
-| **gold** | `gold/<tabla>/anio=AAAA/mes=MM/` | Modelo estrella y agregados para el tablero | `job_transform_gold` |
+| **silver** | `silver/<tabla>/anio=AAAA/mes=M/` | Datos limpios: nombres unificados, tipos, fechas en hora de Colombia, duplicados resueltos y clientes anonimizados | `job_transform_silver` |
+| **gold** | `gold/<tabla>/anio=AAAA/mes=M/` | Modelo estrella y agregados para el tablero | `job_transform_gold` |
 
 Cada capa tiene su base en el Glue Data Catalog (`ceiba_landing`, `ceiba_bronze`, `ceiba_silver`, `ceiba_gold`) y su crawler, así que todo se puede consultar con SQL en Athena.
 

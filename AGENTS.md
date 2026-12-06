@@ -23,7 +23,7 @@ Neon OLTP + 3 lotes (CSV, JSON Lines, CSV regional) + catálogos xlsx
 → 5 jobs Glue PySpark: `job_extract_neon`, `job_load_bronze`, `job_transform_silver`, `job_transform_gold`, `job_load_serving`
 → modelo estrella → Neon `dw` → API Gateway (HTTP API) + Lambda `api_kpis` → tablero web en Vercel.
 
-Orquestación: Step Functions `pipeline_retail` + DynamoDB `etl_control`.
+Orquestación: Step Functions `pipeline_retail` + DynamoDB `ceiba-etl-control`.
 Alertas: tema SNS `ceiba-alertas` (módulo observability) con suscripción por correo; lo usan los budgets y el pipeline cuando falla.
 Usuarios del tablero (PDF pág. 8): gerente general (país), gerente de zona y administrador de tienda.
 Fuente de verdad de los diagramas: `Proyecto final · Lakehouse retail en AWS.pdf` (19 páginas); la pág. 9 tiene la arquitectura de servicios completa.
@@ -56,7 +56,7 @@ Región: `us-east-2` (Ohio). Sin VPC.
 | Bases del Glue Data Catalog | `ceiba_landing`, `ceiba_bronze`, `ceiba_silver`, `ceiba_gold` |
 | Ruta landing | `landing/fuente=<fuente>/fecha_ingesta=AAAA-MM-DD/<archivo>`. `<fuente>` = `neon_<tabla>` (job_extract_neon) o `<lote>_<archivo>` en minúscula sin extensión (ingest_drive), p. ej. `fuente=lote_01_facturas`, `fuente=catalogos_metas_venta`: una fuente por archivo = una tabla en el crawler |
 | Ruta bronze | `bronze/<tabla>/fuente=<fuente>/lote=<lote>/` (Parquet). Una fuente = un mismo esquema: si dos lotes traen el mismo archivo con columnas distintas, la fuente cambia de nombre (p. ej. `clientes` en lote_01 y `clientes_json` en lote_02); el crawler crea la tabla `fuente_<fuente>` con partición `lote` |
-| Ruta silver y gold | `silver/<tabla>/anio=AAAA/mes=MM/` y `gold/<tabla>/anio=AAAA/mes=MM/` (Parquet) |
+| Ruta silver y gold | `silver/<tabla>/anio=AAAA/mes=M/` y `gold/<tabla>/anio=AAAA/mes=M/` (Parquet). El mes va sin cero a la izquierda (`mes=1`, `mes=12`) |
 | Valores de `lote` | `full` (carga inicial desde Neon), `lote_01`, `lote_02`, `lote_03`, `catalogos` |
 | Secretos | `ceiba/neon-oltp` y `ceiba/neon-dw`, JSON con `host`, `port`, `dbname`, `username`, `password`. `ceiba/neon-dw` trae además `username_lectura` (`api_lectura`) y `password_lectura`: la API usa esos (solo SELECT), `job_load_serving` usa `username` |
 | Roles IAM | `ceiba-glue-role`, `ceiba-lambda-ingest-role`, `ceiba-lambda-api-role`, `ceiba-sfn-role` (módulo security) |

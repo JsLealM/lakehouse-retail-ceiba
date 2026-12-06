@@ -89,34 +89,38 @@ Cada capa tiene su base en el Glue Data Catalog (`ceiba_landing`, `ceiba_bronze`
 
 ## Pipeline de datos
 
-Diseño del flujo `pipeline_retail` en Step Functions:
+Flujo de `pipeline_retail` en Step Functions. Se lanza con `{"modo": "full" | "incremental", "lote": "..."}`:
 
 ```mermaid
 flowchart LR
-    A([Inicio]) --> B[Leer control<br/>DynamoDB]
-    B --> C{¿modo full?}
-    C -- sí --> D[job_extract_neon]
-    C -- no --> E[ingest_drive<br/>+ xlsx_to_csv]
+    A([Inicio]) --> V[Validar entrada<br/>modo y lote]
+    V --> B[Leer control<br/>DynamoDB]
+    B --> P{¿Lote ya<br/>COMPLETADO?}
+    P -- sí --> S([SinNuevos])
+    P -- no --> C{¿Modo full?}
+    C -- sí --> D[Catálogos del Drive<br/>y job_extract_neon]
+    C -- no --> E[ingest_drive<br/>del lote]
     D --> F[Crawler landing]
     E --> F
     F --> G[job_load_bronze]
     G --> H[job_transform_silver]
     H --> I[job_transform_gold]
     I --> J[job_load_serving]
-    J --> K[Registrar lote<br/>DynamoDB]
+    J --> K[Registrar lote<br/>COMPLETADO]
     K --> L([Éxito])
-    G & H & I & J -. error .-> X[Reintentos ×2<br/>→ alerta SNS → Fail]
+    G & H & I & J -. error .-> X[Reintentos ×2<br/>→ lote FALLIDO<br/>→ alerta SNS → Fail]
 ```
 
 | Paso | Qué hace |
 |---|---|
+| `pipeline_retail` | Step Function que encadena todos los pasos de abajo. Valida la entrada, consulta la tabla `ceiba-etl-control` para no reprocesar un lote ya `COMPLETADO`, reintenta cada paso dos veces y, si algo falla, deja el lote como `FALLIDO` con el paso y el error y avisa por correo (SNS). |
 | `job_extract_neon` | Lee las 14 tablas de Neon por JDBC en paralelo (8 particiones) y las escribe en landing. Solo se ejecuta en la carga inicial. |
 | `ceiba-ingest-drive` | Descarga el `.zip` del lote desde Google Drive y deja cada archivo intacto en landing. No vuelve a cargar un lote que ya está. |
 | `ceiba-xlsx-to-csv` | Convierte los catálogos de Excel a CSV para que Spark y los crawlers los lean. |
 | `job_load_bronze` | Lee cada fuente del lote según `fuentes_bronze.json`, agrega las columnas de control y valida que landing y bronze tengan las mismas filas. |
 | `job_transform_silver` | Reconstruye silver con todos los lotes completos de bronze aplicando las reglas de `reglas_silver.json`. Reejecutarlo da el mismo resultado. |
 | `job_transform_gold` | Construye dimensiones, hechos y agregados. |
-| `job_load_serving` | Lee de gold las 11 tablas del tablero, vacía Neon `dw` con un solo `TRUNCATE`, las recarga (dimensiones primero) y comprueba que los conteos sean iguales a gold. |
+| `job_load_serving` | Lee de gold las 13 tablas del tablero, vacía Neon `dw` con un solo `TRUNCATE`, las recarga (dimensiones primero) y comprueba que los conteos sean iguales a gold. |
 
 Todos los jobs siguen el mismo estilo: funciones con nombre de verbo + objeto, un log al inicio y al final de cada función, `logger.error` + `raise` ante un error (Glue marca el job como fallido) y parámetros recibidos con `getResolvedOptions`, sin valores fijos en el código.
 
@@ -295,7 +299,8 @@ Glue cobra 0,44 USD por DPU-hora. Con 2 workers G.1X:
 | `job_load_bronze` (un lote) | 75 a 110 s | 0,02 a 0,03 USD |
 | `job_transform_silver` (full + lotes 1 y 2) | 299 s | 0,073 USD |
 | `job_transform_gold` | 195 s | 0,048 USD |
-| `job_load_serving` (11 tablas a Neon `dw`) | 130 s | 0,032 USD |
+| `job_load_serving` (13 tablas a Neon `dw`) | 137 s | 0,034 USD |
+| `pipeline_retail` (un lote completo, de la ingesta a serving) | 15 min 41 s | ≈ 0,26 USD (jobs 0,19 + crawler 0,07) |
 | Crawler (mínimo facturable de 10 min) | — | ≈ 0,07 USD |
 | Conteos de landing y bronze en Athena (≈ 64 MB) | — | < 0,001 USD |
 

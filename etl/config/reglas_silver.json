@@ -32,7 +32,8 @@
     "pago_factura": {
       "tienda": "cod_tienda", "nro_factura": "numero", "medio_pago": "cod_medio_pago",
       "autorizacion": "num_autorizacion"
-    }
+    },
+    "horario_tienda": {"es_24_h": "es_24h"}
   },
   "decimales": {
     "factura": {"subtotal": "decimal(14,2)", "descuento": "decimal(14,2)", "iva": "decimal(14,2)", "total": "decimal(14,2)"},

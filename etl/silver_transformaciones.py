@@ -85,6 +85,10 @@ def anonimizar_documento_cliente(df, tipo, numero, logger):
             raise ValueError("Faltan las columnas de identificación del cliente")
         tipo_col = F.trim(F.col(tipo).cast("string"))
         numero_col = F.trim(F.col(numero).cast("string"))
+        # El lote 3 marca al consumidor final con el documento genérico de la DIAN; se trata como sin cliente.
+        consumidor_final = numero_col == "222222222222"
+        tipo_col = F.when(consumidor_final, F.lit(None)).otherwise(tipo_col)
+        numero_col = F.when(consumidor_final, F.lit(None)).otherwise(numero_col)
         incompleto = (tipo_col.isNull() | (tipo_col == "")) != (numero_col.isNull() | (numero_col == ""))
         if df.filter(incompleto).limit(1).count():
             raise ValueError("Hay documentos de cliente incompletos")
